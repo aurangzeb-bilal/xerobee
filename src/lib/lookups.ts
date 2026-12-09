@@ -28,9 +28,12 @@ async function lookupMx(domain: string): Promise<MxStatus> {
     if (usable.length > 0) return "ok";
     if (records.length > 0) return "missing";
   } catch (err) {
-    if (!NOT_THERE.has((err as NodeJS.ErrnoException).code ?? "")) return "unknown";
+    const code = (err as NodeJS.ErrnoException).code ?? "";
+    // The domain itself doesn't exist, so there is nothing more to look up.
+    if (code === "ENOTFOUND") return "missing";
+    if (code !== "ENODATA") return "unknown";
   }
-  // No MX records: mail falls back to the domain's address record.
+  // The domain exists but has no MX records: mail falls back to its address record.
   try {
     return (await resolver.resolve4(domain)).length > 0 ? "ok" : "missing";
   } catch (err) {

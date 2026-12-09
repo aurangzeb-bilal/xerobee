@@ -1,10 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { Org } from "@/db/schema";
-import { checkEmail } from "@/engine/email";
-import { checkPhone } from "@/engine/phone";
+import { checkEmailWithPreview, checkPhoneWithPreview } from "@/engine/preview";
 import { maskEmail, maskPhone } from "@/engine/mask";
-import type { EmailResult, PhoneResult } from "@/engine/types";
+import type { CheckMode, EmailResult, PhoneResult, WouldBlock } from "@/engine/types";
 import { isDisposable, resolveMx } from "./lookups";
 
 export interface CheckInput {
@@ -15,14 +14,20 @@ export interface CheckInput {
 
 export interface CheckOutput {
   decision: "allow" | "block";
-  email?: EmailResult;
-  phone?: PhoneResult;
+  // True when the check was allowed but something in preview would have blocked it.
+  would_block: boolean;
+  email?: EmailResult & { would_block: WouldBlock | null };
+  phone?: PhoneResult & { would_block: WouldBlock | null };
 }
 
 interface RunOptions {
   // When false (dashboard test box, test-mode keys) nothing is logged or counted.
   record: boolean;
   apiKeyId?: string;
+}
+
+export function builtInMode(enabled: boolean, preview: boolean): CheckMode {
+  return !enabled ? "off" : preview ? "preview" : "block";
 }
 
 export async function runCheck(org: Org, input: CheckInput, options: RunOptions): Promise<CheckOutput> {
@@ -34,20 +39,29 @@ export async function runCheck(org: Org, input: CheckInput, options: RunOptions)
     .where(and(eq(schema.rules.orgId, org.id), eq(schema.rules.enabled, true)));
 
   const email = input.email
-    ? await checkEmail(input.email, rules, {
-        blockDisposable: org.blockDisposable,
-        checkMx: org.checkMx,
+    ? await checkEmailWithPreview(input.email, rules, {
+        disposable: builtInMode(org.blockDisposable, org.previewDisposable),
+        mx: builtInMode(org.checkMx, org.previewMx),
         isDisposable,
         resolveMx,
       })
     : undefined;
-  const phone = input.phone ? checkPhone(input.phone, rules) : undefined;
+  const phone = input.phone ? checkPhoneWithPreview(input.phone, rules) : undefined;
 
   const decision = email?.decision === "block" || phone?.decision === "block" ? "block" : "allow";
-  const output: CheckOutput = { decision, ...(email && { email }), ...(phone && { phone }) };
+  const wouldBlock = decision === "allow" && !!(email?.would_block || phone?.would_block);
+  const output: CheckOutput = {
+    decision,
+    would_block: wouldBlock,
+    ...(email && { email }),
+    ...(phone && { phone }),
+  };
 
   if (options.record) {
-    const hitIds = [email?.rule_id, phone?.rule_id].filter((id): id is string => !!id);
+    // Rules in preview count their hits too, so their impact is visible before they are enforced.
+    const hitIds = [email?.rule_id, phone?.rule_id, email?.would_block?.rule_id, phone?.would_block?.rule_id].filter(
+      (id): id is string => !!id,
+    );
     if (hitIds.length > 0) {
       await db
         .update(schema.rules)
@@ -60,9 +74,11 @@ export async function runCheck(org: Org, input: CheckInput, options: RunOptions)
       context: (input.context ?? "").slice(0, 64),
       decision,
       emailMasked: input.email ? maskEmail(email?.normalized ?? input.email.trim().slice(0, 254)) : null,
-      emailReason: email?.reason ?? null,
+      // For a previewed block the log keeps the reason it would have been blocked for.
+      emailReason: email?.would_block?.reason ?? email?.reason ?? null,
       phoneMasked: input.phone ? maskPhone(phone?.e164 ?? input.phone.trim().slice(0, 32)) : null,
-      phoneReason: phone?.reason ?? null,
+      phoneReason: phone?.would_block?.reason ?? phone?.reason ?? null,
+      wouldBlock,
       latencyMs: Date.now() - started,
     });
   }

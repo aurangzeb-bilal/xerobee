@@ -86,7 +86,10 @@ export async function POST(request: Request) {
 
   // The same outcome is repeated in headers so callers without a JSON parser
   // (such as Agama flow code) can read it directly.
-  const headers: Record<string, string> = { "X-Xerobee-Decision": result.decision };
+  const headers: Record<string, string> = {
+    "X-Xerobee-Decision": result.decision,
+    "X-Xerobee-Would-Block": String(result.would_block),
+  };
   if (result.email) headers["X-Xerobee-Email-Reason"] = result.email.reason;
   if (result.phone) headers["X-Xerobee-Phone-Reason"] = result.phone.reason;
 

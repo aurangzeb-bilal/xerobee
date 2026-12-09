@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkEmail } from "./email";
 import { checkPhone } from "./phone";
+import { checkEmailWithPreview, checkPhoneWithPreview } from "./preview";
 import { normalizeRuleValue } from "./rules";
 import { maskEmail, maskPhone } from "./mask";
 import type { EmailOptions, EngineRule } from "./types";
@@ -137,5 +138,55 @@ describe("masking", () => {
   it("hides most of the value", () => {
     expect(maskEmail("jane.doe@example.com")).toBe("ja***@example.com");
     expect(maskPhone("+447400123456")).toBe("+447400****56");
+  });
+});
+
+describe("preview mode", () => {
+  const lookups = { isDisposable: options.isDisposable, resolveMx: options.resolveMx };
+
+  it("reports a preview rule without blocking", async () => {
+    const rules = [{ ...rule("email", "domain", "mail.ru", "block"), preview: true }];
+    const r = await checkEmailWithPreview("a@mail.ru", rules, { disposable: "block", mx: "block", ...lookups });
+    expect(r).toMatchObject({ decision: "allow", reason: "ok", rule_id: null });
+    expect(r.would_block).toEqual({ reason: "rule_blocked", rule_id: rules[0].id });
+  });
+
+  it("never lets a preview rule weaken an enforced block", async () => {
+    const rules = [
+      rule("email", "domain", "mail.ru", "block"),
+      { ...rule("email", "exact", "a@mail.ru", "allow"), preview: true },
+      { ...rule("email", "exact", "b@mail.ru", "block"), preview: true },
+    ];
+    for (const address of ["a@mail.ru", "b@mail.ru"]) {
+      const r = await checkEmailWithPreview(address, rules, { disposable: "block", mx: "block", ...lookups });
+      expect(r).toMatchObject({ decision: "block", rule_id: rules[0].id, would_block: null });
+    }
+  });
+
+  it("previews the built-in checks", async () => {
+    const disposable = await checkEmailWithPreview("x@mailinator.com", [], { disposable: "preview", mx: "block", ...lookups });
+    expect(disposable).toMatchObject({ decision: "allow", would_block: { reason: "disposable_domain", rule_id: null } });
+
+    const noMail = await checkEmailWithPreview("x@nomx.example", [], { disposable: "block", mx: "preview", ...lookups });
+    expect(noMail).toMatchObject({ decision: "allow", valid: true, would_block: { reason: "no_mail_server" } });
+
+    const off = await checkEmailWithPreview("x@mailinator.com", [], { disposable: "off", mx: "off", ...lookups });
+    expect(off).toMatchObject({ decision: "allow", would_block: null });
+  });
+
+  it("has nothing to report when nothing in preview matches", async () => {
+    const rules = [{ ...rule("email", "domain", "mail.ru", "block"), preview: true }];
+    const r = await checkEmailWithPreview("a@gmail.com", rules, { disposable: "block", mx: "block", ...lookups });
+    expect(r).toMatchObject({ decision: "allow", would_block: null });
+  });
+
+  it("works for phone rules", () => {
+    const rules = [{ ...rule("phone", "prefix", "+447400", "block"), preview: true }, rule("phone", "country", "US", "block")];
+    expect(checkPhoneWithPreview("+447400123456", rules)).toMatchObject({
+      decision: "allow",
+      would_block: { reason: "rule_blocked", rule_id: rules[0].id },
+    });
+    expect(checkPhoneWithPreview("+14155552671", rules)).toMatchObject({ decision: "block", would_block: null });
+    expect(checkPhoneWithPreview("+33612345678", rules)).toMatchObject({ decision: "allow", would_block: null });
   });
 });

@@ -1,39 +1,56 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { saveSettingsAction } from "@/app/actions";
+import type { CheckMode } from "@/engine/types";
 
 interface Props {
   name: string;
-  blockDisposable: boolean;
-  checkMx: boolean;
+  disposable: CheckMode;
+  mx: CheckMode;
 }
 
-export function SettingsForm({ name, blockDisposable, checkMx }: Props) {
+function ModeSelect({ id, value }: { id: string; value: CheckMode }) {
+  return (
+    <select id={id} name={id} defaultValue={value} style={{ maxWidth: 360 }}>
+      <option value="block">Block</option>
+      <option value="preview">Preview: log what would be blocked, but allow</option>
+      <option value="off">Off</option>
+    </select>
+  );
+}
+
+export function SettingsForm({ name, disposable, mx }: Props) {
   const [state, formAction, pending] = useActionState(saveSettingsAction, {});
   return (
-    <form action={formAction}>
-      <div className="field" style={{ maxWidth: 360, marginBottom: 12 }}>
+    // Submitting by hand keeps React from resetting the selects to their old values after a save.
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
+      <div className="field" style={{ maxWidth: 360 }}>
         <label htmlFor="org-name">Organisation name</label>
         <input id="org-name" name="name" type="text" defaultValue={name} required />
       </div>
-      <div className="check">
-        <input id="blockDisposable" name="blockDisposable" type="checkbox" defaultChecked={blockDisposable} />
-        <div>
-          <label htmlFor="blockDisposable">Block disposable email domains</label>
-          <div className="muted">Uses a built-in list of throwaway mail providers. An allow rule overrides it.</div>
-        </div>
+      <div className="field">
+        <label htmlFor="disposable">Disposable email domains</label>
+        <ModeSelect id="disposable" value={disposable} />
+        <div className="muted">Uses a built-in list of throwaway mail providers. An allow rule overrides it.</div>
       </div>
-      <div className="check">
-        <input id="checkMx" name="checkMx" type="checkbox" defaultChecked={checkMx} />
-        <div>
-          <label htmlFor="checkMx">Block email domains that can't receive mail</label>
-          <div className="muted">Looks up the domain's mail servers. A DNS failure never blocks a signup.</div>
-        </div>
+      <div className="field">
+        <label htmlFor="mx">Email domains that can't receive mail</label>
+        <ModeSelect id="mx" value={mx} />
+        <div className="muted">Looks up the domain's mail servers. A DNS failure never blocks a signup.</div>
       </div>
-      <button className="primary" disabled={pending} style={{ marginTop: 12 }}>
-        Save settings
-      </button>
+      <div>
+        <button className="primary" disabled={pending}>
+          Save settings
+        </button>
+      </div>
       {state.error && <div className="error" role="alert">{state.error}</div>}
       {state.ok && <div className="success" role="status">Settings saved</div>}
     </form>

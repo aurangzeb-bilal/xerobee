@@ -38,6 +38,7 @@ public class XerobeeClient {
      *
      * Returns a map with:
      *   allowed      Boolean  true when the signup may continue
+     *   wouldBlock   Boolean  true when it was allowed only because the matching rule or check is in preview
      *   emailReason  String   for example "rule_blocked", "disposable_domain"; null if no email was sent
      *   phoneReason  String   for example "rule_blocked", "invalid_number"; null if no phone was sent
      *   error        String   set only when Xerobee could not be reached or rejected the request
@@ -86,6 +87,7 @@ public class XerobeeClient {
                 throw new IllegalStateException("Xerobee response had no decision");
             }
             result.put("allowed", Boolean.valueOf(decision.equals("allow")));
+            result.put("wouldBlock", Boolean.valueOf(response.headers().firstValue("X-Xerobee-Would-Block").orElse("false").equals("true")));
             result.put("emailReason", response.headers().firstValue("X-Xerobee-Email-Reason").orElse(null));
             result.put("phoneReason", response.headers().firstValue("X-Xerobee-Phone-Reason").orElse(null));
             return result;
@@ -94,6 +96,7 @@ public class XerobeeClient {
                 Thread.currentThread().interrupt();
             }
             result.put("allowed", Boolean.valueOf(failOpen));
+            result.put("wouldBlock", Boolean.FALSE);
             result.put("emailReason", null);
             result.put("phoneReason", null);
             result.put("error", String.valueOf(e.getMessage()));

@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/session";
 import { SettingsForm } from "@/components/SettingsForm";
+import { builtInMode } from "@/lib/check";
 
 export default async function SettingsPage() {
   const { org, user } = await requireUser();
@@ -11,7 +12,11 @@ export default async function SettingsPage() {
       </div>
       <div className="card">
         <h2>Built-in checks</h2>
-        <SettingsForm name={org.name} blockDisposable={org.blockDisposable} checkMx={org.checkMx} />
+        <SettingsForm
+          name={org.name}
+          disposable={builtInMode(org.blockDisposable, org.previewDisposable)}
+          mx={builtInMode(org.checkMx, org.previewMx)}
+        />
       </div>
     </>
   );

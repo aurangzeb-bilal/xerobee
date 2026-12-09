@@ -12,6 +12,8 @@
   --allow-text: #1e6b34;
   --block-bg: #fdeaea;
   --block-text: #a32626;
+  --preview-bg: #fdf1d6;
+  --preview-text: #7a5200;
   --radius: 8px;
 }
 
@@ -30,6 +32,8 @@
     --allow-text: #86d9a0;
     --block-bg: #3a1a1a;
     --block-text: #f19999;
+    --preview-bg: #3a2e12;
+    --preview-text: #f0c869;
   }
 }
 
@@ -299,6 +303,11 @@ td.actions form {
 .badge.block {
   background: var(--block-bg);
   color: var(--block-text);
+}
+
+.badge.preview {
+  background: var(--preview-bg);
+  color: var(--preview-text);
 }
 
 .tabs {

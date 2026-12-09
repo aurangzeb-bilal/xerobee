@@ -90,6 +90,7 @@ export function RuleForm() {
           <label htmlFor="action">Action</label>
           <select id="action" name="action" defaultValue="block">
             <option value="block">Block</option>
+            <option value="preview">Block (preview)</option>
             <option value="allow">Allow</option>
           </select>
         </div>

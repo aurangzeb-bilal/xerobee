@@ -1,6 +1,6 @@
 {
-  "id": "3b116851-05c7-461e-b875-1a6852edb727",
-  "prevId": "9bb9d428-e74f-45f1-b932-a0764cd4eda7",
+  "id": "1cce404e-c120-4ff1-9d16-26dfc7c1b06e",
+  "prevId": "beda991c-07ac-4817-a60d-a12eadad950d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -33,18 +33,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "key_id": {
-          "name": "key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secret_enc": {
-          "name": "secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -66,21 +54,6 @@
         }
       },
       "indexes": {
-        "api_keys_key_id_idx": {
-          "name": "api_keys_key_id_idx",
-          "columns": [
-            {
-              "expression": "key_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "api_keys_org_idx": {
           "name": "api_keys_org_idx",
           "columns": [
@@ -178,6 +151,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "would_block": {
+          "name": "would_block",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "latency_ms": {
           "name": "latency_ms",
           "type": "integer",
@@ -268,6 +248,20 @@
           "notNull": true,
           "default": true
         },
+        "preview_disposable": {
+          "name": "preview_disposable",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "preview_mx": {
+          "name": "preview_mx",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -338,6 +332,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "preview": {
+          "name": "preview",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "hits": {
           "name": "hits",

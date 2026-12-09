@@ -58,8 +58,11 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
   const { org } = await requireUser();
   const channel = text(form, "channel");
   const matchType = text(form, "matchType");
-  const action = text(form, "action");
-  if (action !== "allow" && action !== "block") return { error: "Pick allow or block." };
+  // "preview" is a block rule that reports matches without blocking.
+  const choice = text(form, "action");
+  if (choice !== "allow" && choice !== "block" && choice !== "preview") return { error: "Pick an action." };
+  const action = choice === "allow" ? "allow" : "block";
+  const preview = choice === "preview";
 
   const normalized = normalizeRuleValue(channel, matchType, text(form, "value"));
   if (!normalized.ok) return { error: normalized.error };
@@ -86,6 +89,7 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
     matchType,
     value: normalized.value,
     action,
+    preview,
     note: text(form, "note").slice(0, 200),
   });
   revalidatePath("/rules");
@@ -99,6 +103,18 @@ export async function toggleRuleAction(form: FormData) {
     .update(schema.rules)
     .set({ enabled: text(form, "enabled") === "true" })
     .where(and(eq(schema.rules.id, text(form, "id")), eq(schema.rules.orgId, org.id)));
+  revalidatePath("/rules");
+}
+
+export async function setRulePreviewAction(form: FormData) {
+  const { org } = await requireUser();
+  const db = await getDb();
+  await db
+    .update(schema.rules)
+    .set({ preview: text(form, "preview") === "true" })
+    .where(
+      and(eq(schema.rules.id, text(form, "id")), eq(schema.rules.orgId, org.id), eq(schema.rules.action, "block")),
+    );
   revalidatePath("/rules");
 }
 
@@ -162,13 +178,19 @@ export async function saveSettingsAction(_prev: FormState, form: FormData): Prom
   const { org } = await requireUser();
   const name = text(form, "name");
   if (!name) return { error: "Enter your organisation's name." };
+  const disposable = text(form, "disposable");
+  const mx = text(form, "mx");
+  const modes = ["off", "preview", "block"];
+  if (!modes.includes(disposable) || !modes.includes(mx)) return { error: "Pick a mode for each check." };
   const db = await getDb();
   await db
     .update(schema.orgs)
     .set({
       name: name.slice(0, 80),
-      blockDisposable: form.get("blockDisposable") === "on",
-      checkMx: form.get("checkMx") === "on",
+      blockDisposable: disposable !== "off",
+      previewDisposable: disposable === "preview",
+      checkMx: mx !== "off",
+      previewMx: mx === "preview",
     })
     .where(eq(schema.orgs.id, org.id));
   revalidatePath("/", "layout");
