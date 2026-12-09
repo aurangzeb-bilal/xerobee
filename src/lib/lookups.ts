@@ -4,13 +4,21 @@ import type { MxStatus } from "@/engine/types";
 
 const disposable = new Set<string>(disposableDomains as string[]);
 
-// True for a listed domain or any subdomain of one.
-export function isDisposable(domain: string): boolean {
+export const disposableCount = disposable.size;
+
+// The list entry that covers this domain (the domain itself or a parent of it), if any.
+export function disposableMatch(domain: string): string | null {
   const parts = domain.split(".");
   for (let i = 0; i < parts.length - 1; i++) {
-    if (disposable.has(parts.slice(i).join("."))) return true;
+    const candidate = parts.slice(i).join(".");
+    if (disposable.has(candidate)) return candidate;
   }
-  return false;
+  return null;
+}
+
+// True for a listed domain or any subdomain of one.
+export function isDisposable(domain: string): boolean {
+  return disposableMatch(domain) !== null;
 }
 
 const resolver = new Resolver({ timeout: 1500, tries: 1 });

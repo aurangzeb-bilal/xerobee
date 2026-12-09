@@ -8,7 +8,8 @@ import { generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
 import { endSession, hasAnyUser, requireUser, startSession } from "@/lib/session";
 import { runCheck, type CheckOutput } from "@/lib/check";
 import { normalizeRuleValue } from "@/engine/rules";
-import { isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
+import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
+import { disposableMatch } from "@/lib/lookups";
 
 export interface FormState {
   error?: string;
@@ -192,4 +193,22 @@ export async function saveSettingsAction(_prev: FormState, form: FormData): Prom
     .where(eq(schema.orgs.id, org.id));
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+export interface DomainLookupState {
+  error?: string;
+  domain?: string;
+  // The list entry that covers the domain, or null when it isn't listed.
+  match?: string | null;
+}
+
+// Says whether a domain is on the built-in disposable list. Accepts a domain or a full address.
+export async function lookupDomainAction(_prev: DomainLookupState, form: FormData): Promise<DomainLookupState> {
+  await requireUser();
+  const input = text(form, "domain").toLowerCase();
+  const domain = input.slice(input.lastIndexOf("@") + 1).replace(/\.$/, "");
+  if (!domain || domain.length > 253 || !DOMAIN_RE.test(domain)) {
+    return { error: "Enter a domain like yopmail.com, or a full email address." };
+  }
+  return { domain, match: disposableMatch(domain) };
 }
