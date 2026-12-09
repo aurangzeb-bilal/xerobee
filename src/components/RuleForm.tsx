@@ -99,6 +99,7 @@ export function RuleForm() {
         </button>
       </div>
       {state.error && <div className="error" role="alert">{state.error}</div>}
+      {state.notice && <div className="notice" role="status">{state.notice}</div>}
     </form>
   );
 }

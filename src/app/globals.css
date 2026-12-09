@@ -328,6 +328,23 @@ td.actions form {
   margin-top: 8px;
 }
 
+.notice {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--preview-bg);
+  color: var(--preview-text);
+  font-size: 13px;
+}
+
+.notice.inline {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+}
+
 .empty {
   padding: 28px 12px;
   text-align: center;

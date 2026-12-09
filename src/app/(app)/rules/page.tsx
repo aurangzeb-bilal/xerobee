@@ -6,6 +6,9 @@ import { deleteRuleAction, setRulePreviewAction, toggleRuleAction } from "@/app/
 import { RuleForm } from "@/components/RuleForm";
 import { TestPanel } from "@/components/TestPanel";
 import { MATCH_LABELS, lineTypeLabel } from "@/lib/labels";
+import { builtInMode } from "@/lib/check";
+import { disposableMatch } from "@/lib/lookups";
+import { overriddenListEntry } from "@/engine/overrides";
 
 const FILTERS = [
   { key: "all", label: "All" },
@@ -28,6 +31,12 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
         : and(eq(schema.rules.orgId, org.id), eq(schema.rules.channel, filter)),
     )
     .orderBy(schema.rules.channel, desc(schema.rules.createdAt));
+
+  // Rules that let through a domain the built-in disposable list would block.
+  const listBlocks = builtInMode(org.blockDisposable, org.previewDisposable) === "block";
+  const overridden = new Map(
+    rules.map((rule) => [rule.id, overriddenListEntry(rule, listBlocks, disposableMatch)] as const),
+  );
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const [stats] = await db
@@ -111,6 +120,11 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
                     <td className="muted">{MATCH_LABELS[rule.matchType] ?? rule.matchType}</td>
                     <td>
                       {rule.matchType === "line_type" ? lineTypeLabel(rule.value) : <code>{rule.value}</code>}
+                      {overridden.get(rule.id) && (
+                        <div className="notice inline">
+                          Overrides the built-in list, which blocks {overridden.get(rule.id)}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <span className={"badge " + (!rule.enabled ? "" : rule.preview ? "preview" : rule.action)}>
