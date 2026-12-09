@@ -19,15 +19,22 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1796816528853,
-      "tag": "0002_drop_bearer_keys",
+      "when": 1796818559824,
+      "tag": "0002_add_two_step_sign_in",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1796816529377,
-      "tag": "0003_add_signing_keys",
+      "when": 1796818772953,
+      "tag": "0003_drop_bearer_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796818773419,
+      "tag": "0004_add_signing_keys",
       "breakpoints": true
     }
   ]

@@ -133,6 +133,21 @@ Notes:
 - A country rule for `GB` does not cover Guernsey, Jersey, or the Isle of Man, which share `+44` but have their own country codes (`GG`, `JE`, `IM`).
 - Test-mode keys (`xb_test_…`) run the same rules but are not logged and do not count towards rule hits.
 
+## Two-step sign-in
+
+Each dashboard user can turn on two-step sign-in under Settings. It works with Google Authenticator, 1Password, Authy, and any other app that supports time-based codes.
+
+- Setup shows a QR code and asks for one code from the app before anything is enforced.
+- Switching it on shows eight single-use recovery codes, once. Each works in place of an app code.
+- Turning it off needs a current code or a recovery code.
+- A code is accepted once, and wrong codes count towards the failed sign-in limit.
+
+If someone loses both their authenticator and their recovery codes, reset them in the database, then have them sign in with their password and set it up again:
+
+```sql
+UPDATE users SET totp_secret_enc = NULL, totp_enabled_at = NULL, totp_last_step = NULL, recovery_code_hashes = NULL WHERE email = 'person@example.com';
+```
+
 ## Using it from an Agama flow
 
 Copy [integrations/agama/XerobeeClient.java](integrations/agama/XerobeeClient.java) into the project's `lib/` folder, then add to the flow's section of `project.json`:
@@ -163,7 +178,7 @@ The app is one container plus a Postgres database.
 |---|---|
 | `DATABASE_URL` | Postgres connection string. Required in production. |
 | `SESSION_SECRET` | At least 32 characters; signs dashboard sessions. Generate with `openssl rand -hex 32`. |
-| `KEY_ENCRYPTION_SECRET` | At least 32 characters; encrypts API signing secrets in the database. If it is lost or changed, every API key must be recreated. |
+| `KEY_ENCRYPTION_SECRET` | At least 32 characters; encrypts API signing secrets and authenticator secrets. If it is lost or changed, every API key must be recreated and two-step sign-in must be reset for every user. |
 | `PORT` | Defaults to 8080 in the container. |
 | `RATE_LIMIT_PER_MINUTE` | Optional. Checks allowed per API key per minute; defaults to 300. |
 | `RATE_LIMIT_FAILED_AUTH_PER_MINUTE` | Optional. Rejected credentials allowed per client address per minute; defaults to 20. |

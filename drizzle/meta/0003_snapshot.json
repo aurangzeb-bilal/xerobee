@@ -1,6 +1,6 @@
 {
-  "id": "b4a5b61c-458c-4535-9183-bd21188d6f6a",
-  "prevId": "1cce404e-c120-4ff1-9d16-26dfc7c1b06e",
+  "id": "8b9622bc-fb08-4734-9982-375692008305",
+  "prevId": "b56e7268-e0f9-42f8-aa5a-13d536d3e0a1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -33,18 +33,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "key_id": {
-          "name": "key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secret_enc": {
-          "name": "secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -66,21 +54,6 @@
         }
       },
       "indexes": {
-        "api_keys_key_id_idx": {
-          "name": "api_keys_key_id_idx",
-          "columns": [
-            {
-              "expression": "key_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "api_keys_org_idx": {
           "name": "api_keys_org_idx",
           "columns": [
@@ -448,6 +421,30 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "totp_secret_enc": {
+          "name": "totp_secret_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "totp_enabled_at": {
+          "name": "totp_enabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "totp_last_step": {
+          "name": "totp_last_step",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recovery_code_hashes": {
+          "name": "recovery_code_hashes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

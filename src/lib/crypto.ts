@@ -2,6 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+export function sha256(value: string): string {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(password, salt, 64);
@@ -54,9 +58,9 @@ function appSecret(name: SecretName): string {
   return secret;
 }
 
-// Signing secrets have to be recoverable to verify signatures, so they are
-// encrypted (AES-256-GCM) rather than hashed. Losing KEY_ENCRYPTION_SECRET
-// makes every stored key unusable.
+// Secrets that have to be read back (API signing secrets and authenticator
+// secrets) are encrypted with AES-256-GCM rather than hashed. Losing
+// KEY_ENCRYPTION_SECRET makes everything stored this way unusable.
 function encryptionKey(): Buffer {
   return crypto.createHash("sha256").update(appSecret("KEY_ENCRYPTION_SECRET")).digest();
 }

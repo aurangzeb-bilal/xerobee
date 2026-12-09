@@ -30,6 +30,14 @@ export const users = pgTable(
     orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
+    // Two-step sign-in. The authenticator secret is encrypted; it is stored from
+    // the moment setup starts and only counts once totpEnabledAt is set.
+    totpSecretEnc: text("totp_secret_enc"),
+    totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+    // The time step of the last accepted code, so a code cannot be used twice.
+    totpLastStep: integer("totp_last_step"),
+    // JSON array of SHA-256 hashes of the unused recovery codes.
+    recoveryCodeHashes: text("recovery_code_hashes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email)],
