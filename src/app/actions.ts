@@ -7,15 +7,18 @@ import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
 import { generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
 import { endSession, hasAnyUser, requireUser, startPendingTwoFactor, startSession } from "@/lib/session";
-import { runCheck, type CheckOutput } from "@/lib/check";
+import { builtInMode, runCheck, type CheckOutput } from "@/lib/check";
 import { normalizeRuleValue } from "@/engine/rules";
 import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
+import { overriddenListEntry } from "@/engine/overrides";
 import { disposableMatch } from "@/lib/lookups";
 import { addressFromHeaders, limiters } from "@/lib/rate-limit";
 
 export interface FormState {
   error?: string;
   ok?: boolean;
+  // Extra information about a change that succeeded.
+  notice?: string;
 }
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
@@ -112,7 +115,21 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
     note: text(form, "note").slice(0, 200),
   });
   revalidatePath("/rules");
-  return { ok: true };
+
+  const overridden = overriddenListEntry(
+    { channel, matchType, value: normalized.value, action, enabled: true, preview },
+    builtInMode(org.blockDisposable, org.previewDisposable) === "block",
+    disposableMatch,
+  );
+  const covered = matchType === "exact" ? "this address is" : "these addresses are";
+  return {
+    ok: true,
+    ...(overridden && {
+      notice: preview
+        ? `${overridden} is on the built-in disposable list. While this rule is in preview, it takes priority and ${covered} allowed.`
+        : `${overridden} is on the built-in disposable list. This rule takes priority, so ${covered} allowed.`,
+    }),
+  };
 }
 
 export async function toggleRuleAction(form: FormData) {
@@ -149,6 +166,8 @@ export async function deleteRuleAction(form: FormData) {
 export interface TestState {
   error?: string;
   result?: CheckOutput;
+  // Set when the email was allowed even though the built-in list would block its domain.
+  listOverridden?: string;
 }
 
 export async function testCheckAction(_prev: TestState, form: FormData): Promise<TestState> {
@@ -157,7 +176,10 @@ export async function testCheckAction(_prev: TestState, form: FormData): Promise
   const phone = text(form, "phone");
   if (!email && !phone) return { error: "Enter an email, a phone number, or both." };
   const result = await runCheck(org, { email: email || undefined, phone: phone || undefined }, { record: false });
-  return { result };
+
+  const listBlocks = builtInMode(org.blockDisposable, org.previewDisposable) === "block";
+  const listed = result.email?.decision === "allow" && result.email.domain ? disposableMatch(result.email.domain) : null;
+  return { result, ...(listBlocks && listed && { listOverridden: listed }) };
 }
 
 export interface KeyState {

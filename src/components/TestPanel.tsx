@@ -60,6 +60,12 @@ export function TestPanel() {
               detail={email.domain ?? undefined}
             />
           )}
+          {state.listOverridden && (
+            <div className="notice" style={{ marginTop: 0 }}>
+              {state.listOverridden} is on the built-in disposable list. One of your rules takes priority, so
+              this address is allowed.
+            </div>
+          )}
           {phone && (
             <Line
               label="Phone"
