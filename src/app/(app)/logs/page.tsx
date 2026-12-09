@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/session";
 import { REASON_LABELS, wouldBlockLabel } from "@/lib/labels";
+import { currentApp } from "@/lib/app";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -20,20 +21,21 @@ function reasonText(reason: string | null, wouldBlock: boolean): string {
 
 export default async function LogsPage() {
   const { org } = await requireUser();
+  const { current: app } = await currentApp(org.id);
   const db = await getDb();
   const logs = await db
     .select()
     .from(schema.checkLogs)
-    .where(eq(schema.checkLogs.orgId, org.id))
+    .where(eq(schema.checkLogs.appId, app.id))
     .orderBy(desc(schema.checkLogs.createdAt))
     .limit(200);
 
   return (
     <>
       <div className="pagehead">
-        <h1>Logs</h1>
+        <h1>Logs for {app.name}</h1>
         <div className="muted">
-          The latest 200 checks made with live API keys. Emails and phone numbers are stored masked.
+          The latest 200 checks made with this app's live API keys. Emails and phone numbers are stored masked.
         </div>
       </div>
       <div className="card">

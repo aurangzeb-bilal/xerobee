@@ -1,5 +1,10 @@
+import { and, count, eq, isNull } from "drizzle-orm";
+import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/session";
+import { currentApp } from "@/lib/app";
 import { SettingsForm } from "@/components/SettingsForm";
+import { AppsCard } from "@/components/AppsCard";
+import { OrgForm } from "@/components/OrgForm";
 import { DomainLookup } from "@/components/DomainLookup";
 import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { builtInMode } from "@/lib/check";
@@ -9,6 +14,21 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "sh
 
 export default async function SettingsPage() {
   const { org, user } = await requireUser();
+  const { current: app, all } = await currentApp(org.id);
+
+  const db = await getDb();
+  const ruleCounts = await db
+    .select({ appId: schema.rules.appId, n: count() })
+    .from(schema.rules)
+    .where(eq(schema.rules.orgId, org.id))
+    .groupBy(schema.rules.appId);
+  const keyCounts = await db
+    .select({ appId: schema.apiKeys.appId, n: count() })
+    .from(schema.apiKeys)
+    .where(and(eq(schema.apiKeys.orgId, org.id), isNull(schema.apiKeys.revokedAt)))
+    .groupBy(schema.apiKeys.appId);
+  const countFor = (rows: { appId: string; n: number }[], id: string) => rows.find((r) => r.appId === id)?.n ?? 0;
+
   let recoveryCodesLeft = 0;
   try {
     recoveryCodesLeft = (JSON.parse(user.recoveryCodeHashes ?? "[]") as unknown[]).length;
@@ -22,12 +42,29 @@ export default async function SettingsPage() {
         <div className="muted">Signed in as {user.email}</div>
       </div>
       <div className="card">
-        <h2>Built-in checks</h2>
+        <h2>Built-in checks for {app.name}</h2>
         <SettingsForm
-          name={org.name}
-          disposable={builtInMode(org.blockDisposable, org.previewDisposable)}
-          mx={builtInMode(org.checkMx, org.previewMx)}
+          // Re-created when the app changes, so the menus show that app's settings.
+          key={app.id}
+          disposable={builtInMode(app.blockDisposable, app.previewDisposable)}
+          mx={builtInMode(app.checkMx, app.previewMx)}
         />
+      </div>
+      <div className="card">
+        <h2>Apps</h2>
+        <AppsCard
+          apps={all.map((a) => ({
+            id: a.id,
+            name: a.name,
+            current: a.id === app.id,
+            rules: countFor(ruleCounts, a.id),
+            activeKeys: countFor(keyCounts, a.id),
+          }))}
+        />
+      </div>
+      <div className="card">
+        <h2>Organisation</h2>
+        <OrgForm name={org.name} />
       </div>
       <div className="card">
         <h2>Two-step sign-in</h2>

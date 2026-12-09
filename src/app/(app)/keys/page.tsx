@@ -3,36 +3,39 @@ import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/session";
 import { revokeKeyAction } from "@/app/actions";
 import { KeyForm } from "@/components/KeyForm";
+import { currentApp } from "@/lib/app";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
 export default async function KeysPage() {
   const { org } = await requireUser();
+  const { current: app } = await currentApp(org.id);
   const db = await getDb();
   const keys = await db
     .select()
     .from(schema.apiKeys)
-    .where(eq(schema.apiKeys.orgId, org.id))
+    .where(eq(schema.apiKeys.appId, app.id))
     .orderBy(desc(schema.apiKeys.createdAt));
 
   return (
     <>
       <div className="pagehead">
-        <h1>API keys</h1>
+        <h1>API keys for {app.name}</h1>
         <div className="muted">
-          Create one key per flow so each can be revoked on its own. Test keys run the same rules but
-          aren't logged or counted.
+          Every key here checks against this app's rules. To replace a key, create a new one, move your
+          flow to it, then revoke the old one; the rules stay as they are. Test keys run the same rules
+          but aren't logged or counted.
         </div>
       </div>
 
       <div className="card">
         <h2>Create a key</h2>
-        <KeyForm />
+        <KeyForm appId={app.id} />
       </div>
 
       <div className="card">
         {keys.length === 0 ? (
-          <div className="empty">Create a key above to start calling the API.</div>
+          <div className="empty">Create a key above so a flow can check against {app.name}'s rules.</div>
         ) : (
           <div className="tablewrap">
             <table>

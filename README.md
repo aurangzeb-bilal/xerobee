@@ -7,6 +7,7 @@ One place to decide which emails and phone numbers may sign up. Signup flows cal
 - **Email:** checks syntax, blocks disposable domains, checks the domain can receive mail, then applies your rules (domain, exact address, or wildcard pattern).
 - **Phone:** validates the number, works out its country and line type, then applies your rules (prefix, exact number, country, or line type).
 - **Preview mode:** a block rule, or either built-in email check, can run in preview. It reports and counts what it would block without blocking, so you can see the impact before enforcing it.
+- **Apps:** rules, settings, keys, and logs are kept separately for each of your apps, so development and production can differ.
 - **Rules:** each rule allows or blocks. The most specific matching rule wins (exact beats pattern or prefix, which beat domain, line type, and country). When two are equally specific, allow beats block.
 
 ## Run it locally
@@ -108,6 +109,21 @@ Notes:
 - A DNS failure during the mail-server lookup never blocks; only a definite "no such domain" does.
 - A country rule for `GB` does not cover Guernsey, Jersey, or the Isle of Man, which share `+44` but have their own country codes (`GG`, `JE`, `IM`).
 - Test-mode keys (`xb_test_…`) run the same rules but are not logged and do not count towards rule hits.
+
+## Apps
+
+An organisation has one or more apps, for example one for production and one for development. Each app has its own:
+
+- rules
+- built-in check settings (the disposable list and the mail-server check)
+- API keys
+- logs and stats
+
+Every API key belongs to exactly one app, and a check made with that key uses that app's rules and settings. To replace a key, create a new one in the same app, move the flow to it, and revoke the old one; the app's rules are untouched.
+
+The app menu in the dashboard's top bar chooses which app the Rules, Logs, API keys, and built-in check screens show. Apps are added, renamed, and deleted under Settings. An app can't be deleted while it still has an active key, and deleting it removes its rules and logs.
+
+A new organisation starts with one app called "Default app".
 
 ## Two-step sign-in
 

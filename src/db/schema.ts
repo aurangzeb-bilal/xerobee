@@ -15,13 +15,27 @@ import {
 export const orgs = pgTable("orgs", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
-  blockDisposable: boolean("block_disposable").notNull().default(true),
-  checkMx: boolean("check_mx").notNull().default(true),
-  // When a built-in check is in preview it reports what it would block without blocking.
-  previewDisposable: boolean("preview_disposable").notNull().default(false),
-  previewMx: boolean("preview_mx").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// An organisation has one or more apps. Each app has its own rules, built-in
+// check settings, logs, and stats, and every API key belongs to one app, so a
+// key can be replaced without touching the app's rules.
+export const apps = pgTable(
+  "apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    blockDisposable: boolean("block_disposable").notNull().default(true),
+    checkMx: boolean("check_mx").notNull().default(true),
+    // When a built-in check is in preview it reports what it would block without blocking.
+    previewDisposable: boolean("preview_disposable").notNull().default(false),
+    previewMx: boolean("preview_mx").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("apps_org_name_idx").on(t.orgId, t.name)],
+);
 
 export const users = pgTable(
   "users",
@@ -48,8 +62,10 @@ export const apiKeys = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    env: text("env").notNull(), // "live" | "test"
+    // Mode: "live" keys are logged and counted, "test" keys are not.
+    env: text("env").notNull(),
     // First characters of the key, shown in the dashboard. The full key is never stored.
     prefix: text("prefix").notNull(),
     keyHash: text("key_hash").notNull(),
@@ -65,6 +81,7 @@ export const rules = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
     channel: text("channel").notNull(), // "email" | "phone"
     // email: "domain" | "exact" | "pattern" — phone: "prefix" | "exact" | "country" | "line_type"
     matchType: text("match_type").notNull(),
@@ -77,7 +94,7 @@ export const rules = pgTable(
     hits: integer("hits").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("rules_org_idx").on(t.orgId)],
+  (t) => [index("rules_org_idx").on(t.orgId), index("rules_app_idx").on(t.appId)],
 );
 
 export const checkLogs = pgTable(
@@ -85,6 +102,7 @@ export const checkLogs = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    appId: uuid("app_id"),
     apiKeyId: uuid("api_key_id"),
     context: text("context").notNull().default(""),
     decision: text("decision").notNull(),
@@ -98,10 +116,14 @@ export const checkLogs = pgTable(
     latencyMs: integer("latency_ms").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("check_logs_org_created_idx").on(t.orgId, t.createdAt)],
+  (t) => [
+    index("check_logs_org_created_idx").on(t.orgId, t.createdAt),
+    index("check_logs_app_created_idx").on(t.appId, t.createdAt),
+  ],
 );
 
 export type Org = typeof orgs.$inferSelect;
+export type App = typeof apps.$inferSelect;
 export type Rule = typeof rules.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type CheckLog = typeof checkLogs.$inferSelect;
