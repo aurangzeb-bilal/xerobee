@@ -93,7 +93,12 @@ export async function checkEmail(
   }
 
   // An explicit allow rule skips the built-in disposable list.
-  if (!rule && options.blockDisposable && options.isDisposable(domain)) {
+  if (
+    !rule &&
+    options.blockDisposable &&
+    !options.skipDisposable?.(email, domain) &&
+    options.isDisposable(domain)
+  ) {
     return { ...base, valid: true, decision: "block", reason: "disposable_domain", rule_id: null };
   }
 

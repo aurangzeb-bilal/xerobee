@@ -32,8 +32,8 @@ export function DomainLookup() {
               {!listed
                 ? "The disposable check doesn't affect this domain."
                 : state.match === state.domain
-                  ? "Covered unless an allow rule matches."
-                  : `Covered by the entry for ${state.match}, unless an allow rule matches.`}
+                  ? "Covered unless an allow rule or a rule in preview matches."
+                  : `Covered by the entry for ${state.match}, unless an allow rule or a rule in preview matches.`}
             </span>
           </div>
         </div>

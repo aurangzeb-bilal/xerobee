@@ -46,6 +46,8 @@ export interface EmailOptions {
   checkMx: boolean;
   isDisposable: (domain: string) => boolean;
   resolveMx: (domain: string) => Promise<MxStatus>;
+  // When this returns true the built-in disposable list is not applied to the address.
+  skipDisposable?: (email: string, domain: string) => boolean;
 }
 
 export interface EmailResult {

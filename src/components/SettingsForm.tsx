@@ -39,7 +39,7 @@ export function SettingsForm({ name, disposable, mx }: Props) {
       <div className="field">
         <label htmlFor="disposable">Disposable email domains</label>
         <ModeSelect id="disposable" value={disposable} />
-        <div className="muted">Uses a built-in list of throwaway mail providers. An allow rule overrides it.</div>
+        <div className="muted">Uses a built-in list of throwaway mail providers. An allow rule, or a block rule in preview, overrides it.</div>
       </div>
       <div className="field">
         <label htmlFor="mx">Email domains that can't receive mail</label>
