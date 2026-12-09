@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import type { Org } from "@/db/schema";
+import type { App } from "@/db/schema";
 import { checkEmailWithPreview, checkPhoneWithPreview } from "@/engine/preview";
 import { maskEmail, maskPhone } from "@/engine/mask";
 import type { CheckMode, EmailResult, PhoneResult, WouldBlock } from "@/engine/types";
@@ -30,18 +30,19 @@ export function builtInMode(enabled: boolean, preview: boolean): CheckMode {
   return !enabled ? "off" : preview ? "preview" : "block";
 }
 
-export async function runCheck(org: Org, input: CheckInput, options: RunOptions): Promise<CheckOutput> {
+// Runs a check against one app's rules and built-in check settings.
+export async function runCheck(app: App, input: CheckInput, options: RunOptions): Promise<CheckOutput> {
   const started = Date.now();
   const db = await getDb();
   const rules = await db
     .select()
     .from(schema.rules)
-    .where(and(eq(schema.rules.orgId, org.id), eq(schema.rules.enabled, true)));
+    .where(and(eq(schema.rules.appId, app.id), eq(schema.rules.enabled, true)));
 
   const email = input.email
     ? await checkEmailWithPreview(input.email, rules, {
-        disposable: builtInMode(org.blockDisposable, org.previewDisposable),
-        mx: builtInMode(org.checkMx, org.previewMx),
+        disposable: builtInMode(app.blockDisposable, app.previewDisposable),
+        mx: builtInMode(app.checkMx, app.previewMx),
         isDisposable,
         resolveMx,
       })
@@ -69,7 +70,8 @@ export async function runCheck(org: Org, input: CheckInput, options: RunOptions)
         .where(inArray(schema.rules.id, hitIds));
     }
     await db.insert(schema.checkLogs).values({
-      orgId: org.id,
+      orgId: app.orgId,
+      appId: app.id,
       apiKeyId: options.apiKeyId ?? null,
       context: (input.context ?? "").slice(0, 64),
       decision,

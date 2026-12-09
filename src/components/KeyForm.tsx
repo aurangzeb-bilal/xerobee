@@ -3,12 +3,13 @@
 import { useActionState, useState } from "react";
 import { createKeyAction } from "@/app/actions";
 
-export function KeyForm() {
+export function KeyForm({ appId }: { appId: string }) {
   const [state, formAction, pending] = useActionState(createKeyAction, {});
   const [copied, setCopied] = useState(false);
 
   return (
     <form action={formAction} onSubmit={() => setCopied(false)}>
+      <input type="hidden" name="appId" value={appId} />
       <div className="row">
         <div className="field grow">
           <label htmlFor="key-name">Name</label>

@@ -46,9 +46,9 @@ export async function POST(request: Request) {
 
   const db = await getDb();
   const [found] = await db
-    .select({ key: schema.apiKeys, org: schema.orgs })
+    .select({ key: schema.apiKeys, app: schema.apps })
     .from(schema.apiKeys)
-    .innerJoin(schema.orgs, eq(schema.orgs.id, schema.apiKeys.orgId))
+    .innerJoin(schema.apps, eq(schema.apps.id, schema.apiKeys.appId))
     .where(and(eq(schema.apiKeys.keyId, keyId), isNull(schema.apiKeys.revokedAt)))
     .limit(1);
   const secret = found ? decryptSecret(found.key.secretEnc) : null;
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
   }
 
   const result = await runCheck(
-    found.org,
+    found.app,
     { email: email as string | undefined, phone: phone as string | undefined, context: context as string | undefined },
     { record: found.key.env === "live", apiKeyId: found.key.id },
   );

@@ -111,6 +111,25 @@ code,
   color: var(--text);
 }
 
+.appswitcher select {
+  height: 32px;
+  max-width: 220px;
+  font-weight: 500;
+}
+
+.approw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.approw > form.row {
+  flex: 1;
+}
+
 .orgname {
   color: var(--muted);
   font-size: 13px;

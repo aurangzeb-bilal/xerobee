@@ -8,6 +8,7 @@ import { TestPanel } from "@/components/TestPanel";
 import { MATCH_LABELS, lineTypeLabel } from "@/lib/labels";
 import { builtInMode } from "@/lib/check";
 import { disposableMatch } from "@/lib/lookups";
+import { currentApp } from "@/lib/app";
 import { overriddenListEntry } from "@/engine/overrides";
 
 const FILTERS = [
@@ -18,6 +19,7 @@ const FILTERS = [
 
 export default async function RulesPage({ searchParams }: { searchParams: Promise<{ channel?: string }> }) {
   const { org } = await requireUser();
+  const { current: app } = await currentApp(org.id);
   const { channel } = await searchParams;
   const filter = channel === "email" || channel === "phone" ? channel : "all";
   const db = await getDb();
@@ -27,13 +29,13 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     .from(schema.rules)
     .where(
       filter === "all"
-        ? eq(schema.rules.orgId, org.id)
-        : and(eq(schema.rules.orgId, org.id), eq(schema.rules.channel, filter)),
+        ? eq(schema.rules.appId, app.id)
+        : and(eq(schema.rules.appId, app.id), eq(schema.rules.channel, filter)),
     )
     .orderBy(schema.rules.channel, desc(schema.rules.createdAt));
 
   // Rules that let through a domain the built-in disposable list would block.
-  const listBlocks = builtInMode(org.blockDisposable, org.previewDisposable) === "block";
+  const listBlocks = builtInMode(app.blockDisposable, app.previewDisposable) === "block";
   const overridden = new Map(
     rules.map((rule) => [rule.id, overriddenListEntry(rule, listBlocks, disposableMatch)] as const),
   );
@@ -47,12 +49,12 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
       median: sql<number | null>`percentile_cont(0.5) within group (order by ${schema.checkLogs.latencyMs})`,
     })
     .from(schema.checkLogs)
-    .where(and(eq(schema.checkLogs.orgId, org.id), gte(schema.checkLogs.createdAt, since)));
+    .where(and(eq(schema.checkLogs.appId, app.id), gte(schema.checkLogs.createdAt, since)));
 
   return (
     <>
       <div className="pagehead">
-        <h1>Rules</h1>
+        <h1>Rules for {app.name}</h1>
         <div className="muted">
           The most specific matching rule wins. When two are equally specific, allow beats block. A rule
           in preview is counted and logged but doesn't block, and it takes over from the built-in

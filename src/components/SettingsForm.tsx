@@ -1,11 +1,10 @@
 "use client";
 
 import { startTransition, useActionState } from "react";
-import { saveSettingsAction } from "@/app/actions";
+import { saveChecksAction } from "@/app/actions";
 import type { CheckMode } from "@/engine/types";
 
 interface Props {
-  name: string;
   disposable: CheckMode;
   mx: CheckMode;
 }
@@ -20,8 +19,8 @@ function ModeSelect({ id, value }: { id: string; value: CheckMode }) {
   );
 }
 
-export function SettingsForm({ name, disposable, mx }: Props) {
-  const [state, formAction, pending] = useActionState(saveSettingsAction, {});
+export function SettingsForm({ disposable, mx }: Props) {
+  const [state, formAction, pending] = useActionState(saveChecksAction, {});
   return (
     // Submitting by hand keeps React from resetting the selects to their old values after a save.
     <form
@@ -32,10 +31,6 @@ export function SettingsForm({ name, disposable, mx }: Props) {
         startTransition(() => formAction(data));
       }}
     >
-      <div className="field" style={{ maxWidth: 360 }}>
-        <label htmlFor="org-name">Organisation name</label>
-        <input id="org-name" name="name" type="text" defaultValue={name} required />
-      </div>
       <div className="field">
         <label htmlFor="disposable">Disposable email domains</label>
         <ModeSelect id="disposable" value={disposable} />

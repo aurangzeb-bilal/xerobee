@@ -8,6 +8,7 @@ import { getDb, schema } from "@/db";
 import { encryptSecret, generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
 import { endSession, hasAnyUser, requireUser, startPendingTwoFactor, startSession } from "@/lib/session";
 import { builtInMode, runCheck, type CheckOutput } from "@/lib/check";
+import { DEFAULT_APP_NAME, currentApp } from "@/lib/app";
 import { normalizeRuleValue } from "@/engine/rules";
 import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
 import { overriddenListEntry } from "@/engine/overrides";
@@ -35,6 +36,7 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
 
   const db = await getDb();
   const [org] = await db.insert(schema.orgs).values({ name: orgName.slice(0, 80) }).returning();
+  await db.insert(schema.apps).values({ orgId: org.id, name: DEFAULT_APP_NAME });
   const [user] = await db
     .insert(schema.users)
     .values({ orgId: org.id, email, passwordHash: hashPassword(password) })
@@ -89,13 +91,15 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
   const normalized = normalizeRuleValue(channel, matchType, text(form, "value"));
   if (!normalized.ok) return { error: normalized.error };
 
+  // Rules are added to the app the dashboard is showing.
+  const { current: app } = await currentApp(org.id);
   const db = await getDb();
   const [existing] = await db
     .select({ id: schema.rules.id })
     .from(schema.rules)
     .where(
       and(
-        eq(schema.rules.orgId, org.id),
+        eq(schema.rules.appId, app.id),
         eq(schema.rules.channel, channel),
         eq(schema.rules.matchType, matchType),
         eq(schema.rules.value, normalized.value),
@@ -103,10 +107,11 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
       ),
     )
     .limit(1);
-  if (existing) return { error: "That rule already exists." };
+  if (existing) return { error: `That rule already exists in ${app.name}.` };
 
   await db.insert(schema.rules).values({
     orgId: org.id,
+    appId: app.id,
     channel,
     matchType,
     value: normalized.value,
@@ -118,7 +123,7 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
 
   const overridden = overriddenListEntry(
     { channel, matchType, value: normalized.value, action, enabled: true, preview },
-    builtInMode(org.blockDisposable, org.previewDisposable) === "block",
+    builtInMode(app.blockDisposable, app.previewDisposable) === "block",
     disposableMatch,
   );
   const covered = matchType === "exact" ? "this address is" : "these addresses are";
@@ -175,9 +180,10 @@ export async function testCheckAction(_prev: TestState, form: FormData): Promise
   const email = text(form, "email");
   const phone = text(form, "phone");
   if (!email && !phone) return { error: "Enter an email, a phone number, or both." };
-  const result = await runCheck(org, { email: email || undefined, phone: phone || undefined }, { record: false });
+  const { current: app } = await currentApp(org.id);
+  const result = await runCheck(app, { email: email || undefined, phone: phone || undefined }, { record: false });
 
-  const listBlocks = builtInMode(org.blockDisposable, org.previewDisposable) === "block";
+  const listBlocks = builtInMode(app.blockDisposable, app.previewDisposable) === "block";
   const listed = result.email?.decision === "allow" && result.email.domain ? disposableMatch(result.email.domain) : null;
   return { result, ...(listBlocks && listed && { listOverridden: listed }) };
 }
@@ -194,11 +200,15 @@ export async function createKeyAction(_prev: KeyState, form: FormData): Promise<
   const env = text(form, "env") === "test" ? "test" : "live";
   if (!name) return { error: "Give the key a name, like the flow that will use it." };
 
+  const { all } = await currentApp(org.id);
+  const app = all.find((a) => a.id === text(form, "appId"));
+  if (!app) return { error: "Pick an app for the key." };
+
   const { keyId, secret } = generateApiKey(env);
   const db = await getDb();
   await db
     .insert(schema.apiKeys)
-    .values({ orgId: org.id, name: name.slice(0, 80), env, keyId, secretEnc: encryptSecret(secret) });
+    .values({ orgId: org.id, appId: app.id, name: name.slice(0, 80), env, keyId, secretEnc: encryptSecret(secret) });
   revalidatePath("/keys");
   return { keyId, secret };
 }
@@ -215,25 +225,34 @@ export async function revokeKeyAction(form: FormData) {
   revalidatePath("/keys");
 }
 
-export async function saveSettingsAction(_prev: FormState, form: FormData): Promise<FormState> {
+export async function saveOrgAction(_prev: FormState, form: FormData): Promise<FormState> {
   const { org } = await requireUser();
   const name = text(form, "name");
   if (!name) return { error: "Enter your organisation's name." };
+  const db = await getDb();
+  await db.update(schema.orgs).set({ name: name.slice(0, 80) }).where(eq(schema.orgs.id, org.id));
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// Saves the built-in check modes for the app the dashboard is showing.
+export async function saveChecksAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const { org } = await requireUser();
   const disposable = text(form, "disposable");
   const mx = text(form, "mx");
   const modes = ["off", "preview", "block"];
   if (!modes.includes(disposable) || !modes.includes(mx)) return { error: "Pick a mode for each check." };
+  const { current: app } = await currentApp(org.id);
   const db = await getDb();
   await db
-    .update(schema.orgs)
+    .update(schema.apps)
     .set({
-      name: name.slice(0, 80),
       blockDisposable: disposable !== "off",
       previewDisposable: disposable === "preview",
       checkMx: mx !== "off",
       previewMx: mx === "preview",
     })
-    .where(eq(schema.orgs.id, org.id));
+    .where(eq(schema.apps.id, app.id));
   revalidatePath("/", "layout");
   return { ok: true };
 }
