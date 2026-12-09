@@ -6,6 +6,7 @@ One place to decide which emails and phone numbers may sign up. Signup flows cal
 
 - **Email:** checks syntax, blocks disposable domains, checks the domain can receive mail, then applies your rules (domain, exact address, or wildcard pattern).
 - **Phone:** validates the number, works out its country and line type, then applies your rules (prefix, exact number, country, or line type).
+- **Preview mode:** a block rule, or either built-in email check, can run in preview. It reports and counts what it would block without blocking, so you can see the impact before enforcing it.
 - **Rules:** each rule allows or blocks. The most specific matching rule wins (exact beats pattern or prefix, which beat domain, line type, and country). When two are equally specific, allow beats block.
 
 ## Run it locally
@@ -39,11 +40,13 @@ Send `email`, `phone`, or both. `context` is a free-text label that shows up in 
 ```json
 {
   "decision": "block",
+  "would_block": false,
   "email": {
     "valid": true,
     "decision": "block",
     "reason": "rule_blocked",
     "rule_id": "25c44cc1-…",
+    "would_block": null,
     "normalized": "ivan@mail.ru",
     "domain": "mail.ru"
   },
@@ -52,6 +55,7 @@ Send `email`, `phone`, or both. `context` is a free-text label that shows up in 
     "decision": "allow",
     "reason": "ok",
     "rule_id": null,
+    "would_block": null,
     "e164": "+447400123456",
     "country": "GB",
     "line_type": "mobile"
@@ -69,6 +73,16 @@ The top-level `decision` is `block` if either field is blocked. The same outcome
 | `disposable_domain` | On the built-in throwaway-provider list |
 | `no_mail_server` | The domain has no mail or address records |
 | `invalid_number` | Not a valid phone number |
+
+### Preview mode
+
+When a value is allowed only because the matching block rule or built-in check is in preview, `decision` stays `allow`, the top-level `would_block` is `true`, and that field's `would_block` says what would have blocked it:
+
+```json
+"email": { "decision": "allow", "reason": "ok", "rule_id": null, "would_block": { "reason": "rule_blocked", "rule_id": "25c44cc1-…" } }
+```
+
+Rules in preview never affect the real decision, even when they are more specific than an enforced rule. The logs mark these checks as "Would block". The `X-Xerobee-Would-Block` response header carries the same flag.
 
 Errors use `{"error": {"code", "message"}}` with status 400 (bad request) or 401 (missing, wrong, or revoked key).
 

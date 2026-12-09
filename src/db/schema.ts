@@ -17,6 +17,9 @@ export const orgs = pgTable("orgs", {
   name: text("name").notNull(),
   blockDisposable: boolean("block_disposable").notNull().default(true),
   checkMx: boolean("check_mx").notNull().default(true),
+  // When a built-in check is in preview it reports what it would block without blocking.
+  previewDisposable: boolean("preview_disposable").notNull().default(false),
+  previewMx: boolean("preview_mx").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -61,6 +64,8 @@ export const rules = pgTable(
     action: text("action").notNull(), // "allow" | "block"
     note: text("note").notNull().default(""),
     enabled: boolean("enabled").notNull().default(true),
+    // A block rule in preview is reported and counted but does not block.
+    preview: boolean("preview").notNull().default(false),
     hits: integer("hits").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -80,6 +85,8 @@ export const checkLogs = pgTable(
     emailReason: text("email_reason"),
     phoneMasked: text("phone_masked"),
     phoneReason: text("phone_reason"),
+    // True when the check was allowed but a rule or built-in check in preview would have blocked it.
+    wouldBlock: boolean("would_block").notNull().default(false),
     latencyMs: integer("latency_ms").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

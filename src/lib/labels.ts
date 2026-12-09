@@ -17,6 +17,11 @@ export const REASON_LABELS: Record<string, string> = {
   invalid_number: "Not a valid phone number",
 };
 
+// Wording for a block that was only previewed.
+export function wouldBlockLabel(reason: string): string {
+  return reason === "rule_blocked" ? "Matches a rule in preview" : (REASON_LABELS[reason] ?? reason);
+}
+
 export function lineTypeLabel(value: string): string {
   const text = value.replace(/_/g, " ");
   return text === "voip" ? "VoIP" : text === "uan" ? "UAN" : text.charAt(0).toUpperCase() + text.slice(1);

@@ -2,15 +2,24 @@
 
 import { startTransition, useActionState } from "react";
 import { testCheckAction } from "@/app/actions";
-import { REASON_LABELS, lineTypeLabel } from "@/lib/labels";
+import { REASON_LABELS, lineTypeLabel, wouldBlockLabel } from "@/lib/labels";
 
-function Line({ label, decision, reason, detail }: { label: string; decision: string; reason: string; detail?: string }) {
+interface LineProps {
+  label: string;
+  decision: string;
+  reason: string;
+  wouldBlock: { reason: string } | null;
+  detail?: string;
+}
+
+function Line({ label, decision, reason, wouldBlock, detail }: LineProps) {
   return (
     <div className="resultline">
-      <span className={"badge " + decision}>
-        {label} {decision === "allow" ? "allowed" : "blocked"}
+      <span className={"badge " + (wouldBlock ? "preview" : decision)}>
+        {label} {wouldBlock ? "would be blocked" : decision === "allow" ? "allowed" : "blocked"}
       </span>
-      <span>{REASON_LABELS[reason] ?? reason}</span>
+      <span>{wouldBlock ? wouldBlockLabel(wouldBlock.reason) : (REASON_LABELS[reason] ?? reason)}</span>
+      {wouldBlock && <span className="muted">Allowed for now (preview)</span>}
       {detail && <span className="muted">{detail}</span>}
     </div>
   );
@@ -42,12 +51,21 @@ export function TestPanel() {
       {state.error && <div className="error" role="alert">{state.error}</div>}
       {state.result && (
         <div className="result" aria-live="polite">
-          {email && <Line label="Email" decision={email.decision} reason={email.reason} detail={email.domain ?? undefined} />}
+          {email && (
+            <Line
+              label="Email"
+              decision={email.decision}
+              reason={email.reason}
+              wouldBlock={email.would_block}
+              detail={email.domain ?? undefined}
+            />
+          )}
           {phone && (
             <Line
               label="Phone"
               decision={phone.decision}
               reason={phone.reason}
+              wouldBlock={phone.would_block}
               detail={[phone.country, phone.line_type && lineTypeLabel(phone.line_type)].filter(Boolean).join(" · ")}
             />
           )}

@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/session";
-import { REASON_LABELS } from "@/lib/labels";
+import { REASON_LABELS, wouldBlockLabel } from "@/lib/labels";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -11,6 +11,12 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   second: "2-digit",
   timeZone: "UTC",
 });
+
+function reasonText(reason: string | null, wouldBlock: boolean): string {
+  if (!reason) return "";
+  // On a "would block" row, a field that passed still says so; only the previewed reason is reworded.
+  return wouldBlock && reason !== "ok" && reason !== "rule_allowed" ? wouldBlockLabel(reason) : (REASON_LABELS[reason] ?? reason);
+}
 
 export default async function LogsPage() {
   const { org } = await requireUser();
@@ -51,13 +57,15 @@ export default async function LogsPage() {
                   <tr key={log.id}>
                     <td className="muted" style={{ whiteSpace: "nowrap" }}>{dateFormat.format(log.createdAt)}</td>
                     <td>
-                      <span className={"badge " + log.decision}>{log.decision === "allow" ? "Allow" : "Block"}</span>
+                      <span className={"badge " + (log.wouldBlock ? "preview" : log.decision)}>
+                        {log.wouldBlock ? "Would block" : log.decision === "allow" ? "Allow" : "Block"}
+                      </span>
                     </td>
                     <td>
                       {log.emailMasked ? (
                         <>
                           <code>{log.emailMasked}</code>
-                          <div className="muted">{REASON_LABELS[log.emailReason ?? ""] ?? log.emailReason}</div>
+                          <div className="muted">{reasonText(log.emailReason, log.wouldBlock)}</div>
                         </>
                       ) : (
                         <span className="muted">–</span>
@@ -67,7 +75,7 @@ export default async function LogsPage() {
                       {log.phoneMasked ? (
                         <>
                           <code>{log.phoneMasked}</code>
-                          <div className="muted">{REASON_LABELS[log.phoneReason ?? ""] ?? log.phoneReason}</div>
+                          <div className="muted">{reasonText(log.phoneReason, log.wouldBlock)}</div>
                         </>
                       ) : (
                         <span className="muted">–</span>

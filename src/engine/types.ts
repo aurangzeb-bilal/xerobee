@@ -27,6 +27,16 @@ export interface EngineRule {
   value: string;
   action: string;
   enabled: boolean;
+  preview?: boolean;
+}
+
+// "preview" runs the check and reports the outcome without blocking.
+export type CheckMode = "off" | "preview" | "block";
+
+// Present when the value was allowed but something in preview would have blocked it.
+export interface WouldBlock {
+  reason: string;
+  rule_id: string | null;
 }
 
 export type MxStatus = "ok" | "missing" | "unknown";
