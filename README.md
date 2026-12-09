@@ -1,0 +1,131 @@
+# Xerobee
+
+One place to decide which emails and phone numbers may sign up. Signup flows call a single API; the rules live in a dashboard instead of in each flow's code.
+
+## What it does
+
+- **Email:** checks syntax, blocks disposable domains, checks the domain can receive mail, then applies your rules (domain, exact address, or wildcard pattern).
+- **Phone:** validates the number, works out its country and line type, then applies your rules (prefix, exact number, country, or line type).
+- **Rules:** each rule allows or blocks. The most specific matching rule wins (exact beats pattern or prefix, which beat domain, line type, and country). When two are equally specific, allow beats block.
+
+## Run it locally
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000 and create the first admin account. With no `DATABASE_URL` set, data is stored in an embedded Postgres under `.data/`, so there is nothing else to install.
+
+```bash
+npm test
+```
+
+## The API
+
+```
+POST /v1/check
+Authorization: Bearer xb_live_...
+Content-Type: application/json
+
+{ "email": "ivan@mail.ru", "phone": "+447400123456", "context": "registration" }
+```
+
+Send `email`, `phone`, or both. `context` is a free-text label that shows up in the logs.
+
+```json
+{
+  "decision": "block",
+  "email": {
+    "valid": true,
+    "decision": "block",
+    "reason": "rule_blocked",
+    "rule_id": "25c44cc1-…",
+    "normalized": "ivan@mail.ru",
+    "domain": "mail.ru"
+  },
+  "phone": {
+    "valid": true,
+    "decision": "allow",
+    "reason": "ok",
+    "rule_id": null,
+    "e164": "+447400123456",
+    "country": "GB",
+    "line_type": "mobile"
+  }
+}
+```
+
+The top-level `decision` is `block` if either field is blocked. The same outcome is also sent as response headers (`X-Xerobee-Decision`, `X-Xerobee-Email-Reason`, `X-Xerobee-Phone-Reason`) for callers without a JSON parser.
+
+| Reason | Meaning |
+|---|---|
+| `ok` | Valid, and no rule matched |
+| `rule_allowed` / `rule_blocked` | One of your rules decided; see `rule_id` |
+| `invalid_syntax` | Not an email address |
+| `disposable_domain` | On the built-in throwaway-provider list |
+| `no_mail_server` | The domain has no mail or address records |
+| `invalid_number` | Not a valid phone number |
+
+Errors use `{"error": {"code", "message"}}` with status 400 (bad request) or 401 (missing, wrong, or revoked key).
+
+Notes:
+
+- Phone numbers must be in international format. A missing `+` is added, and a leading `00` is treated as `+`.
+- A DNS failure during the mail-server lookup never blocks; only a definite "no such domain" does.
+- A country rule for `GB` does not cover Guernsey, Jersey, or the Isle of Man, which share `+44` but have their own country codes (`GG`, `JE`, `IM`).
+- Test-mode keys (`xb_test_…`) run the same rules but are not logged and do not count towards rule hits.
+
+## Using it from an Agama flow
+
+Copy [integrations/agama/XerobeeClient.java](integrations/agama/XerobeeClient.java) into the project's `lib/` folder, then add to the flow's section of `project.json`:
+
+```json
+"XEROBEE_URL": "https://your-xerobee-host",
+"XEROBEE_API_KEY": "xb_live_...",
+"XEROBEE_FAIL_OPEN": "true"
+```
+
+Call it from the flow's Java, once after the profile step (email only) and once after the mobile step (phone only):
+
+```java
+Map<String, Object> verdict = XerobeeClient.check(flowConfig, email, null, "registration");
+if (!((Boolean) verdict.get("allowed"))) {
+    // reject with the flow's usual "not accepted" message
+}
+```
+
+The client has a two-second timeout. With `XEROBEE_FAIL_OPEN` set to `true` (the default), a timeout, an outage, or a rejected API key lets the signup continue; set it to `false` to block instead.
+
+## Deploying
+
+The app is one container plus a Postgres database.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection string. Required in production. |
+| `SESSION_SECRET` | At least 32 characters; signs dashboard sessions. Generate with `openssl rand -hex 32`. |
+| `PORT` | Defaults to 8080 in the container. |
+
+Migrations in `drizzle/` are applied automatically at startup. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new migration.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/engine/` | The rule engine: pure functions, no database or network. Tested in `engine.test.ts`. |
+| `src/lib/` | Database-backed check runner, DNS and disposable-domain lookups, sessions, key hashing. |
+| `src/app/v1/check/` | The public API endpoint. |
+| `src/app/(app)/` | Dashboard pages: rules, logs, API keys, settings. |
+| `src/db/` | Schema and connection. Every table carries `org_id`. |
+| `integrations/agama/` | Java client for Janssen Agama flows. |
+
+## Not built yet
+
+- Rate limiting on the API and on dashboard sign-in.
+- More than one user or organisation through the UI (the schema supports it; `/setup` creates only the first).
+- Request signing (HMAC) as an alternative to bearer keys.
+- Log retention: masked logs are kept indefinitely.

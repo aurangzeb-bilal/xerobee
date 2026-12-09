@@ -1,0 +1,92 @@
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// Every table carries org_id so more organisations can be added later
+// without a schema change.
+
+export const orgs = pgTable("orgs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  blockDisposable: boolean("block_disposable").notNull().default(true),
+  checkMx: boolean("check_mx").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("users_email_idx").on(t.email)],
+);
+
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    env: text("env").notNull(), // "live" | "test"
+    // First characters of the key, shown in the dashboard. The full key is never stored.
+    prefix: text("prefix").notNull(),
+    keyHash: text("key_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("api_keys_hash_idx").on(t.keyHash), index("api_keys_org_idx").on(t.orgId)],
+);
+
+export const rules = pgTable(
+  "rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(), // "email" | "phone"
+    // email: "domain" | "exact" | "pattern" — phone: "prefix" | "exact" | "country" | "line_type"
+    matchType: text("match_type").notNull(),
+    value: text("value").notNull(),
+    action: text("action").notNull(), // "allow" | "block"
+    note: text("note").notNull().default(""),
+    enabled: boolean("enabled").notNull().default(true),
+    hits: integer("hits").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("rules_org_idx").on(t.orgId)],
+);
+
+export const checkLogs = pgTable(
+  "check_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    apiKeyId: uuid("api_key_id"),
+    context: text("context").notNull().default(""),
+    decision: text("decision").notNull(),
+    // Only masked values are stored, never the raw email or phone.
+    emailMasked: text("email_masked"),
+    emailReason: text("email_reason"),
+    phoneMasked: text("phone_masked"),
+    phoneReason: text("phone_reason"),
+    latencyMs: integer("latency_ms").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("check_logs_org_created_idx").on(t.orgId, t.createdAt)],
+);
+
+export type Org = typeof orgs.$inferSelect;
+export type Rule = typeof rules.$inferSelect;
+export type ApiKey = typeof apiKeys.$inferSelect;
+export type CheckLog = typeof checkLogs.$inferSelect;

@@ -1,0 +1,64 @@
+export type Channel = "email" | "phone";
+export type Action = "allow" | "block";
+export type EmailMatchType = "domain" | "exact" | "pattern";
+export type PhoneMatchType = "prefix" | "exact" | "country" | "line_type";
+
+export const EMAIL_MATCH_TYPES: EmailMatchType[] = ["domain", "exact", "pattern"];
+export const PHONE_MATCH_TYPES: PhoneMatchType[] = ["prefix", "exact", "country", "line_type"];
+
+export const LINE_TYPES = [
+  "mobile",
+  "fixed_line",
+  "fixed_line_or_mobile",
+  "voip",
+  "premium_rate",
+  "toll_free",
+  "shared_cost",
+  "personal_number",
+  "pager",
+  "uan",
+  "voicemail",
+] as const;
+
+export interface EngineRule {
+  id: string;
+  channel: string;
+  matchType: string;
+  value: string;
+  action: string;
+  enabled: boolean;
+}
+
+export type MxStatus = "ok" | "missing" | "unknown";
+
+export interface EmailOptions {
+  blockDisposable: boolean;
+  checkMx: boolean;
+  isDisposable: (domain: string) => boolean;
+  resolveMx: (domain: string) => Promise<MxStatus>;
+}
+
+export interface EmailResult {
+  valid: boolean;
+  decision: Action;
+  reason:
+    | "ok"
+    | "rule_allowed"
+    | "rule_blocked"
+    | "invalid_syntax"
+    | "disposable_domain"
+    | "no_mail_server";
+  rule_id: string | null;
+  normalized: string | null;
+  domain: string | null;
+}
+
+export interface PhoneResult {
+  valid: boolean;
+  decision: Action;
+  reason: "ok" | "rule_allowed" | "rule_blocked" | "invalid_number";
+  rule_id: string | null;
+  e164: string | null;
+  country: string | null;
+  line_type: string | null;
+}

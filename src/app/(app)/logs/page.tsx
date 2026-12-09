@@ -1,0 +1,87 @@
+import { desc, eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { requireUser } from "@/lib/session";
+import { REASON_LABELS } from "@/lib/labels";
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZone: "UTC",
+});
+
+export default async function LogsPage() {
+  const { org } = await requireUser();
+  const db = await getDb();
+  const logs = await db
+    .select()
+    .from(schema.checkLogs)
+    .where(eq(schema.checkLogs.orgId, org.id))
+    .orderBy(desc(schema.checkLogs.createdAt))
+    .limit(200);
+
+  return (
+    <>
+      <div className="pagehead">
+        <h1>Logs</h1>
+        <div className="muted">
+          The latest 200 checks made with live API keys. Emails and phone numbers are stored masked.
+        </div>
+      </div>
+      <div className="card">
+        {logs.length === 0 ? (
+          <div className="empty">Checks will appear here once a flow calls the API with a live key.</div>
+        ) : (
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time (UTC)</th>
+                  <th>Decision</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>Context</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="muted" style={{ whiteSpace: "nowrap" }}>{dateFormat.format(log.createdAt)}</td>
+                    <td>
+                      <span className={"badge " + log.decision}>{log.decision === "allow" ? "Allow" : "Block"}</span>
+                    </td>
+                    <td>
+                      {log.emailMasked ? (
+                        <>
+                          <code>{log.emailMasked}</code>
+                          <div className="muted">{REASON_LABELS[log.emailReason ?? ""] ?? log.emailReason}</div>
+                        </>
+                      ) : (
+                        <span className="muted">–</span>
+                      )}
+                    </td>
+                    <td>
+                      {log.phoneMasked ? (
+                        <>
+                          <code>{log.phoneMasked}</code>
+                          <div className="muted">{REASON_LABELS[log.phoneReason ?? ""] ?? log.phoneReason}</div>
+                        </>
+                      ) : (
+                        <span className="muted">–</span>
+                      )}
+                    </td>
+                    <td className="muted">{log.context || "–"}</td>
+                    <td className="muted">{log.latencyMs} ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,51 @@
+import { Resolver } from "node:dns/promises";
+import disposableDomains from "disposable-email-domains/index.json";
+import type { MxStatus } from "@/engine/types";
+
+const disposable = new Set<string>(disposableDomains as string[]);
+
+// True for a listed domain or any subdomain of one.
+export function isDisposable(domain: string): boolean {
+  const parts = domain.split(".");
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (disposable.has(parts.slice(i).join("."))) return true;
+  }
+  return false;
+}
+
+const resolver = new Resolver({ timeout: 1500, tries: 1 });
+const MX_TTL_MS = 10 * 60 * 1000;
+const MX_CACHE_MAX = 5000;
+const mxCache = new Map<string, { status: MxStatus; expires: number }>();
+
+const NOT_THERE = new Set(["ENOTFOUND", "ENODATA"]);
+
+async function lookupMx(domain: string): Promise<MxStatus> {
+  try {
+    const records = await resolver.resolveMx(domain);
+    // A single record pointing at "." is the standard way to say "this domain takes no mail".
+    const usable = records.filter((r) => r.exchange && r.exchange !== ".");
+    if (usable.length > 0) return "ok";
+    if (records.length > 0) return "missing";
+  } catch (err) {
+    if (!NOT_THERE.has((err as NodeJS.ErrnoException).code ?? "")) return "unknown";
+  }
+  // No MX records: mail falls back to the domain's address record.
+  try {
+    return (await resolver.resolve4(domain)).length > 0 ? "ok" : "missing";
+  } catch (err) {
+    return NOT_THERE.has((err as NodeJS.ErrnoException).code ?? "") ? "missing" : "unknown";
+  }
+}
+
+export async function resolveMx(domain: string): Promise<MxStatus> {
+  const cached = mxCache.get(domain);
+  if (cached && cached.expires > Date.now()) return cached.status;
+  const status = await lookupMx(domain);
+  // DNS failures are not cached so the next request tries again.
+  if (status !== "unknown") {
+    if (mxCache.size >= MX_CACHE_MAX) mxCache.clear();
+    mxCache.set(domain, { status, expires: Date.now() + MX_TTL_MS });
+  }
+  return status;
+}
