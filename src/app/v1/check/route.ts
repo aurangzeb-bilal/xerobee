@@ -2,18 +2,35 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { sha256 } from "@/lib/crypto";
 import { runCheck } from "@/lib/check";
+import { clientAddress, limiters, rateLimitHeaders } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-function error(status: number, code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status });
+function error(status: number, code: string, message: string, headers?: Record<string, string>) {
+  return Response.json({ error: { code, message } }, { status, headers });
+}
+
+function tooManyRequests(message: string, headers: Record<string, string>) {
+  return error(429, "rate_limited", message, headers);
 }
 
 export async function POST(request: Request) {
+  const { perKey, failedAuthPerIp } = limiters();
+  const address = clientAddress(request);
+
+  // Only rejected credentials count against the address, so a valid key keeps
+  // working even when something else at the same address is misconfigured.
+  const rejectCredentials = (code: string, message: string) => {
+    const attempts = failedAuthPerIp.take(address);
+    return attempts.allowed
+      ? error(401, code, message)
+      : tooManyRequests("Too many rejected requests from this address. Try again shortly.", rateLimitHeaders(attempts));
+  };
+
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) {
-    return error(401, "missing_api_key", "Send your API key as: Authorization: Bearer <key>");
+    return rejectCredentials("missing_api_key", "Send your API key as: Authorization: Bearer <key>");
   }
 
   const db = await getDb();
@@ -23,7 +40,13 @@ export async function POST(request: Request) {
     .innerJoin(schema.orgs, eq(schema.orgs.id, schema.apiKeys.orgId))
     .where(and(eq(schema.apiKeys.keyHash, sha256(token)), isNull(schema.apiKeys.revokedAt)))
     .limit(1);
-  if (!found) return error(401, "invalid_api_key", "That API key is not valid or has been revoked.");
+  if (!found) return rejectCredentials("invalid_api_key", "That API key is not valid or has been revoked.");
+
+  const quota = perKey.take(found.key.id);
+  const quotaHeaders = rateLimitHeaders(quota);
+  if (!quota.allowed) {
+    return tooManyRequests(`This key is limited to ${quota.limit} checks a minute. Try again shortly.`, quotaHeaders);
+  }
 
   let body: unknown;
   try {
@@ -58,6 +81,7 @@ export async function POST(request: Request) {
   // The same outcome is repeated in headers so callers without a JSON parser
   // (such as Agama flow code) can read it directly.
   const headers: Record<string, string> = {
+    ...quotaHeaders,
     "X-Xerobee-Decision": result.decision,
     "X-Xerobee-Would-Block": String(result.would_block),
   };
