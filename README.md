@@ -92,8 +92,11 @@ Errors use `{"error": {"code", "message"}}` with status 400 (bad request), 401 (
 |---|---|---|
 | Checks per API key | 300 a minute | `RATE_LIMIT_PER_MINUTE` |
 | Rejected credentials per client address | 20 a minute | `RATE_LIMIT_FAILED_AUTH_PER_MINUTE` |
+| Failed dashboard sign-ins per client address | 10 per 15 minutes | `RATE_LIMIT_FAILED_LOGINS_PER_15_MINUTES` |
 
 Each limit refills evenly, so 300 a minute allows a burst of 300 and then five a second. Every authenticated response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A refused request gets status 429 with the code `rate_limited` and a `Retry-After` header in seconds.
+
+Once an address has used up its failed sign-ins, the dashboard refuses further attempts from it, correct password or not, until the allowance refills (one attempt every 90 seconds at the default). Successful sign-ins don't count.
 
 The counters are held in the app's memory: they reset when it restarts, and if you run several instances each enforces its own copy of the limit. The Java client treats a 429 like any other failure, so with `XEROBEE_FAIL_OPEN` on, a rate-limited signup is let through.
 
@@ -136,6 +139,7 @@ The app is one container plus a Postgres database.
 | `PORT` | Defaults to 8080 in the container. |
 | `RATE_LIMIT_PER_MINUTE` | Optional. Checks allowed per API key per minute; defaults to 300. |
 | `RATE_LIMIT_FAILED_AUTH_PER_MINUTE` | Optional. Rejected credentials allowed per client address per minute; defaults to 20. |
+| `RATE_LIMIT_FAILED_LOGINS_PER_15_MINUTES` | Optional. Failed dashboard sign-ins allowed per client address per 15 minutes; defaults to 10. |
 
 ### On a single server
 
@@ -163,7 +167,6 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 
 ## Not built yet
 
-- Rate limiting on dashboard sign-in (the API is limited).
 - Per-key limits set from the dashboard; today one limit applies to every key.
 - More than one user or organisation through the UI (the schema supports it; `/setup` creates only the first).
 - Request signing (HMAC) as an alternative to bearer keys.
