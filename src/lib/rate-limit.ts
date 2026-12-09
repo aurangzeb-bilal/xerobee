@@ -61,6 +61,12 @@ export class RateLimiter {
     return this.result(bucket, true);
   }
 
+  // Reports whether a request would be allowed, without spending anything.
+  peek(key: string): RateLimitResult {
+    const bucket = this.refill(key);
+    return this.result(bucket, bucket.tokens >= 1);
+  }
+
   // Drops buckets that have fully refilled; they carry no information.
   private prune(time: number) {
     for (const [key, bucket] of this.buckets) {
@@ -78,7 +84,7 @@ function envLimit(name: string, fallback: number): number {
 
 // One limiter set per process, surviving dev-mode hot reloads.
 const globalStore = globalThis as unknown as {
-  __xerobeeLimiters?: { perKey: RateLimiter; failedAuthPerIp: RateLimiter };
+  __xerobeeLimiters?: { perKey: RateLimiter; failedAuthPerIp: RateLimiter; failedLoginPerIp: RateLimiter };
 };
 
 export function limiters() {
@@ -88,15 +94,20 @@ export function limiters() {
       perKey: new RateLimiter(envLimit("RATE_LIMIT_PER_MINUTE", 300), 60),
       // Rejected credentials per client address per minute, to slow down key guessing.
       failedAuthPerIp: new RateLimiter(envLimit("RATE_LIMIT_FAILED_AUTH_PER_MINUTE", 20), 60),
+      // Failed dashboard sign-ins per client address per 15 minutes.
+      failedLoginPerIp: new RateLimiter(envLimit("RATE_LIMIT_FAILED_LOGINS_PER_15_MINUTES", 10), 15 * 60),
     };
   }
   return globalStore.__xerobeeLimiters;
 }
 
 // The app sits behind a reverse proxy that sets X-Forwarded-For to the real client address.
+export function addressFromHeaders(headers: { get(name: string): string | null }): string {
+  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
 export function clientAddress(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  return forwarded?.split(",")[0]?.trim() || "unknown";
+  return addressFromHeaders(request.headers);
 }
 
 export function rateLimitHeaders(result: RateLimitResult): Record<string, string> {

@@ -38,6 +38,14 @@ describe("rate limiter", () => {
     expect(limiter.take("k").remaining).toBe(1);
   });
 
+  it("peeks without spending", () => {
+    const limiter = new RateLimiter(1, 60, clock().now);
+    expect(limiter.peek("k").allowed).toBe(true);
+    expect(limiter.peek("k").allowed).toBe(true);
+    limiter.take("k");
+    expect(limiter.peek("k")).toMatchObject({ allowed: false, retryAfterSeconds: 60 });
+  });
+
   it("tracks each key separately", () => {
     const limiter = new RateLimiter(1, 60, clock().now);
     expect(limiter.take("a").allowed).toBe(true);

@@ -2,6 +2,7 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
 import { encryptSecret, generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
@@ -10,6 +11,7 @@ import { runCheck, type CheckOutput } from "@/lib/check";
 import { normalizeRuleValue } from "@/engine/rules";
 import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
 import { disposableMatch } from "@/lib/lookups";
+import { addressFromHeaders, limiters } from "@/lib/rate-limit";
 
 export interface FormState {
   error?: string;
@@ -39,11 +41,22 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
 }
 
 export async function loginAction(_prev: FormState, form: FormData): Promise<FormState> {
+  // Too many failed attempts from this address: refuse before checking the
+  // password at all, so even a correct guess gets nowhere until the limit eases.
+  const { failedLoginPerIp } = limiters();
+  const address = addressFromHeaders(await headers());
+  const gate = failedLoginPerIp.peek(address);
+  if (!gate.allowed) {
+    const minutes = Math.ceil(gate.retryAfterSeconds / 60);
+    return { error: `Too many sign-in attempts. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` };
+  }
+
   const email = normalizeEmail(text(form, "email"));
   const password = String(form.get("password") ?? "");
   const db = await getDb();
   const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
   if (!user || !verifyPassword(password, user.passwordHash)) {
+    failedLoginPerIp.take(address);
     return { error: "That email or password isn't right." };
   }
   await startSession(user.id);
