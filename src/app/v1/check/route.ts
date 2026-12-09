@@ -3,22 +3,38 @@ import { getDb, schema } from "@/db";
 import { decryptSecret } from "@/lib/crypto";
 import { verifySignature } from "@/lib/signing";
 import { runCheck } from "@/lib/check";
+import { clientAddress, limiters, rateLimitHeaders } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 4096;
 
-function error(status: number, code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status });
+function error(status: number, code: string, message: string, headers?: Record<string, string>) {
+  return Response.json({ error: { code, message } }, { status, headers });
+}
+
+function tooManyRequests(message: string, headers: Record<string, string>) {
+  return error(429, "rate_limited", message, headers);
 }
 
 export async function POST(request: Request) {
+  const { perKey, failedAuthPerIp } = limiters();
+  const address = clientAddress(request);
+
+  // Only rejected credentials count against the address, so a valid key keeps
+  // working even when something else at the same address is misconfigured.
+  const rejectCredentials = (code: string, message: string) => {
+    const attempts = failedAuthPerIp.take(address);
+    return attempts.allowed
+      ? error(401, code, message)
+      : tooManyRequests("Too many rejected requests from this address. Try again shortly.", rateLimitHeaders(attempts));
+  };
+
   const keyId = request.headers.get("x-xerobee-key")?.trim() ?? "";
   const timestamp = request.headers.get("x-xerobee-timestamp")?.trim() ?? "";
   const signature = request.headers.get("x-xerobee-signature")?.trim() ?? "";
   if (!keyId || !timestamp || !signature) {
-    return error(
-      401,
+    return rejectCredentials(
       "missing_signature",
       "Send the X-Xerobee-Key, X-Xerobee-Timestamp, and X-Xerobee-Signature headers.",
     );
@@ -36,22 +52,28 @@ export async function POST(request: Request) {
     .where(and(eq(schema.apiKeys.keyId, keyId), isNull(schema.apiKeys.revokedAt)))
     .limit(1);
   const secret = found ? decryptSecret(found.key.secretEnc) : null;
-  if (!found || !secret) return error(401, "invalid_key", "That key ID is not valid or has been revoked.");
+  if (!found || !secret) return rejectCredentials("invalid_key", "That key ID is not valid or has been revoked.");
 
   const verdict = verifySignature(secret, timestamp, rawBody, signature);
   if (verdict === "bad_timestamp" || verdict === "expired") {
-    return error(
-      401,
+    return rejectCredentials(
       "timestamp_out_of_range",
       "X-Xerobee-Timestamp must be the current Unix time in seconds, within five minutes of the server's clock.",
     );
   }
   if (verdict !== "ok") {
-    return error(
-      401,
+    return rejectCredentials(
       "invalid_signature",
       "The signature doesn't match. Sign '<timestamp>.<body>' with HMAC-SHA256 and send it as hex.",
     );
+  }
+
+  // The key's quota is only spent once the signature is verified, so a request
+  // that merely names a key ID cannot use up that key's allowance.
+  const quota = perKey.take(found.key.id);
+  const quotaHeaders = rateLimitHeaders(quota);
+  if (!quota.allowed) {
+    return tooManyRequests(`This key is limited to ${quota.limit} checks a minute. Try again shortly.`, quotaHeaders);
   }
 
   let body: unknown;
@@ -87,6 +109,7 @@ export async function POST(request: Request) {
   // The same outcome is repeated in headers so callers without a JSON parser
   // (such as Agama flow code) can read it directly.
   const headers: Record<string, string> = {
+    ...quotaHeaders,
     "X-Xerobee-Decision": result.decision,
     "X-Xerobee-Would-Block": String(result.would_block),
   };
