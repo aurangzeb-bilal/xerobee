@@ -174,6 +174,36 @@ describe("preview mode", () => {
     expect(off).toMatchObject({ decision: "allow", would_block: null });
   });
 
+  it("lets a rule in preview take over from the disposable list", async () => {
+    const strict = { disposable: "block" as const, mx: "block" as const, ...lookups };
+    const rules = [{ ...rule("email", "domain", "mailinator.com", "block"), preview: true }];
+
+    // Without the rule the built-in list blocks the domain.
+    expect(await checkEmailWithPreview("x@mailinator.com", [], strict)).toMatchObject({
+      decision: "block",
+      reason: "disposable_domain",
+    });
+
+    // With a block rule in preview it is let through and flagged against that rule.
+    const previewed = await checkEmailWithPreview("x@mailinator.com", rules, strict);
+    expect(previewed).toMatchObject({ decision: "allow", reason: "ok", rule_id: null });
+    expect(previewed.would_block).toEqual({ reason: "rule_blocked", rule_id: rules[0].id });
+
+    // Enforcing the rule blocks it again, now by the rule.
+    const enforced = await checkEmailWithPreview("x@mailinator.com", [{ ...rules[0], preview: false }], strict);
+    expect(enforced).toMatchObject({ decision: "block", reason: "rule_blocked", rule_id: rules[0].id });
+
+    // A paused preview rule has no effect, and other listed domains are still blocked.
+    const paused = await checkEmailWithPreview("x@mailinator.com", [{ ...rules[0], enabled: false }], strict);
+    expect(paused).toMatchObject({ decision: "block", reason: "disposable_domain" });
+  });
+
+  it("still blocks an undeliverable domain when a preview rule matches it", async () => {
+    const rules = [{ ...rule("email", "domain", "nomx.example", "block"), preview: true }];
+    const r = await checkEmailWithPreview("x@nomx.example", rules, { disposable: "block", mx: "block", ...lookups });
+    expect(r).toMatchObject({ decision: "block", reason: "no_mail_server" });
+  });
+
   it("has nothing to report when nothing in preview matches", async () => {
     const rules = [{ ...rule("email", "domain", "mail.ru", "block"), preview: true }];
     const r = await checkEmailWithPreview("a@gmail.com", rules, { disposable: "block", mx: "block", ...lookups });

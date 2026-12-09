@@ -82,7 +82,7 @@ When a value is allowed only because the matching block rule or built-in check i
 "email": { "decision": "allow", "reason": "ok", "rule_id": null, "would_block": { "reason": "rule_blocked", "rule_id": "25c44cc1-…" } }
 ```
 
-Rules in preview never affect the real decision, even when they are more specific than an enforced rule. The logs mark these checks as "Would block". The `X-Xerobee-Would-Block` response header carries the same flag.
+A rule in preview never overrides an enforced rule, even when it is more specific. It does take over from the built-in disposable list, the same way an allow rule does: a block rule in preview on a listed domain lets that domain through, flagged as "would block", until you enforce the rule. A domain that can't receive mail is still blocked. The logs mark these checks as "Would block". The `X-Xerobee-Would-Block` response header carries the same flag.
 
 Errors use `{"error": {"code", "message"}}` with status 400 (bad request), 401 (missing, wrong, or revoked key), or 429 (rate limited).
 

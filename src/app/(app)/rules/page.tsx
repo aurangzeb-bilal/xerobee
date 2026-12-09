@@ -46,7 +46,8 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
         <h1>Rules</h1>
         <div className="muted">
           The most specific matching rule wins. When two are equally specific, allow beats block. A rule
-          in preview is counted and logged but doesn't block.
+          in preview is counted and logged but doesn't block, and it takes over from the built-in
+          disposable list for the addresses it matches.
         </div>
       </div>
 
