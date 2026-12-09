@@ -137,6 +137,17 @@ The app is one container plus a Postgres database.
 | `KEY_ENCRYPTION_SECRET` | At least 32 characters; encrypts API signing secrets in the database. If it is lost or changed, every API key must be recreated. |
 | `PORT` | Defaults to 8080 in the container. |
 
+### On a single server
+
+[deploy/docker-compose.yml](deploy/docker-compose.yml) runs the app, Postgres, and Caddy (which obtains and renews the HTTPS certificate) on one machine with Docker installed.
+
+1. Point a DNS A record for your hostname at the server, and open ports 80 and 443.
+2. Copy `deploy/.env.example` to `deploy/.env` and fill it in.
+3. From the `deploy` folder, run `docker compose up -d --build`.
+4. Open the hostname and create the admin account straight away; the setup screen is open to whoever reaches it first.
+
+Building the image needs about 2 GB of memory. The database lives in a Docker volume on the server, so set up your own backups.
+
 Migrations in `drizzle/` are applied automatically at startup. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new migration.
 
 ## Layout
