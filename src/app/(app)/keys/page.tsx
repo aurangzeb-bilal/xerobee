@@ -4,6 +4,17 @@ import { requireUser } from "@/lib/session";
 import { revokeKeyAction } from "@/app/actions";
 import { KeyForm } from "@/components/KeyForm";
 
+const SIGNING_EXAMPLE = `BODY='{"email": "someone@example.com", "phone": "+447400123456", "context": "registration"}'
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$XEROBEE_SECRET" -hex | sed 's/^.* //')
+
+curl -X POST $XEROBEE_URL/v1/check \\
+  -H "Content-Type: application/json" \\
+  -H "X-Xerobee-Key: $XEROBEE_KEY_ID" \\
+  -H "X-Xerobee-Timestamp: $TS" \\
+  -H "X-Xerobee-Signature: $SIG" \\
+  -d "$BODY"`;
+
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
 export default async function KeysPage() {
@@ -20,6 +31,7 @@ export default async function KeysPage() {
       <div className="pagehead">
         <h1>API keys</h1>
         <div className="muted">
+          Each key is an ID plus a secret. The secret signs every request and is never sent itself.
           Create one key per flow so each can be revoked on its own. Test keys run the same rules but
           aren't logged or counted.
         </div>
@@ -39,7 +51,7 @@ export default async function KeysPage() {
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Key</th>
+                  <th>Key ID</th>
                   <th>Mode</th>
                   <th>Created</th>
                   <th>Last used</th>
@@ -51,7 +63,7 @@ export default async function KeysPage() {
                   <tr key={key.id} className={key.revokedAt ? "off" : ""}>
                     <td>{key.name}</td>
                     <td>
-                      <code>{key.prefix}…</code>
+                      <code>{key.keyId}</code>
                     </td>
                     <td>
                       <span className="badge">{key.revokedAt ? "Revoked" : key.env === "live" ? "Live" : "Test"}</span>
@@ -75,12 +87,13 @@ export default async function KeysPage() {
       </div>
 
       <div className="card">
-        <h2>Calling the API</h2>
+        <h2>Signing a request</h2>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Sign the Unix timestamp, a dot, and the exact request body with HMAC-SHA256 using the secret,
+          and send the result as hex. Requests more than five minutes old are rejected.
+        </p>
         <pre>
-          <code>{`curl -X POST $XEROBEE_URL/v1/check \\
-  -H "Authorization: Bearer $XEROBEE_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"email": "someone@example.com", "phone": "+447400123456", "context": "registration"}'`}</code>
+          <code>{SIGNING_EXAMPLE}</code>
         </pre>
       </div>
     </>

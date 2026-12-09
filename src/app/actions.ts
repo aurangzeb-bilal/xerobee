@@ -4,7 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
-import { generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
+import { encryptSecret, generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
 import { endSession, hasAnyUser, requireUser, startSession } from "@/lib/session";
 import { runCheck, type CheckOutput } from "@/lib/check";
 import { normalizeRuleValue } from "@/engine/rules";
@@ -127,7 +127,8 @@ export async function testCheckAction(_prev: TestState, form: FormData): Promise
 
 export interface KeyState {
   error?: string;
-  key?: string;
+  keyId?: string;
+  secret?: string;
 }
 
 export async function createKeyAction(_prev: KeyState, form: FormData): Promise<KeyState> {
@@ -136,11 +137,13 @@ export async function createKeyAction(_prev: KeyState, form: FormData): Promise<
   const env = text(form, "env") === "test" ? "test" : "live";
   if (!name) return { error: "Give the key a name, like the flow that will use it." };
 
-  const { key, prefix, hash } = generateApiKey(env);
+  const { keyId, secret } = generateApiKey(env);
   const db = await getDb();
-  await db.insert(schema.apiKeys).values({ orgId: org.id, name: name.slice(0, 80), env, prefix, keyHash: hash });
+  await db
+    .insert(schema.apiKeys)
+    .values({ orgId: org.id, name: name.slice(0, 80), env, keyId, secretEnc: encryptSecret(secret) });
   revalidatePath("/keys");
-  return { key };
+  return { keyId, secret };
 }
 
 export async function revokeKeyAction(form: FormData) {

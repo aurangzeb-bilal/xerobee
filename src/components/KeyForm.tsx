@@ -26,22 +26,25 @@ export function KeyForm() {
         </button>
       </div>
       {state.error && <div className="error" role="alert">{state.error}</div>}
-      {state.key && (
+      {state.secret && (
         <div className="keybox" aria-live="polite">
           <div style={{ marginBottom: 8 }}>
-            Copy this key now. It's shown once and can't be recovered.
+            Copy the secret now. It's shown once and can't be recovered.
           </div>
-          <code>{state.key}</code>
+          <div className="muted">Key ID</div>
+          <code>{state.keyId}</code>
+          <div className="muted" style={{ marginTop: 8 }}>Secret</div>
+          <code>{state.secret}</code>
           <div style={{ marginTop: 10 }}>
             <button
               type="button"
               className="small"
               onClick={async () => {
-                await navigator.clipboard.writeText(state.key!);
+                await navigator.clipboard.writeText(state.secret!);
                 setCopied(true);
               }}
             >
-              {copied ? "Copied" : "Copy key"}
+              {copied ? "Copied" : "Copy secret"}
             </button>
           </div>
         </div>

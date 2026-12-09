@@ -4,18 +4,26 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Calls the Xerobee check API from an Agama flow.
  *
  * Config keys (add to the flow's section of project.json):
  *   XEROBEE_URL        base URL, for example https://api.xerobee.io
- *   XEROBEE_API_KEY    a key created in the Xerobee dashboard
+ *   XEROBEE_KEY_ID     the key ID from the Xerobee dashboard (xb_live_...)
+ *   XEROBEE_SECRET     that key's signing secret (xbs_...)
  *   XEROBEE_FAIL_OPEN  "true" (default) lets signups through when Xerobee
  *                      cannot be reached; "false" blocks them
+ *
+ * Each request is signed with HMAC-SHA256 over "<unix seconds>.<body>".
+ * The secret itself is never sent. The server rejects requests whose
+ * timestamp is more than five minutes off, so the host clock must be right.
  *
  * The Agama engine compiles this file as Groovy, so every string
  * concatenation stays on one line and no string contains a dollar sign.
@@ -41,24 +49,31 @@ public class XerobeeClient {
 
         try {
             String baseUrl = config.get("XEROBEE_URL");
-            String apiKey = config.get("XEROBEE_API_KEY");
-            if (baseUrl == null || apiKey == null) {
-                throw new IllegalStateException("XEROBEE_URL and XEROBEE_API_KEY must be configured");
+            String keyId = config.get("XEROBEE_KEY_ID");
+            String secret = config.get("XEROBEE_SECRET");
+            if (baseUrl == null || keyId == null || secret == null) {
+                throw new IllegalStateException("XEROBEE_URL, XEROBEE_KEY_ID and XEROBEE_SECRET must be configured");
             }
 
-            StringBuilder body = new StringBuilder("{");
-            appendField(body, "email", email);
-            appendField(body, "phone", phone);
-            appendField(body, "context", context);
-            body.append("}");
+            StringBuilder json = new StringBuilder("{");
+            appendField(json, "email", email);
+            appendField(json, "phone", phone);
+            appendField(json, "context", context);
+            json.append("}");
+            String body = json.toString();
+
+            String timestamp = String.valueOf(System.currentTimeMillis() / 1000L);
+            String signature = sign(secret.trim(), timestamp + "." + body);
 
             String url = baseUrl.replaceAll("/+\\z", "") + "/v1/check";
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(2))
-                .header("Authorization", "Bearer " + apiKey.trim())
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .header("X-Xerobee-Key", keyId.trim())
+                .header("X-Xerobee-Timestamp", timestamp)
+                .header("X-Xerobee-Signature", signature)
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
             HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
 
@@ -84,6 +99,17 @@ public class XerobeeClient {
             result.put("error", String.valueOf(e.getMessage()));
             return result;
         }
+    }
+
+    private static String sign(String secret, String message) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] digest = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (int i = 0; i < digest.length; i++) {
+            hex.append(String.format("%02x", digest[i] & 0xff));
+        }
+        return hex.toString();
     }
 
     private static void appendField(StringBuilder body, String name, String value) {

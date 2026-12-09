@@ -39,14 +39,15 @@ export const apiKeys = pgTable(
     orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     env: text("env").notNull(), // "live" | "test"
-    // First characters of the key, shown in the dashboard. The full key is never stored.
-    prefix: text("prefix").notNull(),
-    keyHash: text("key_hash").notNull(),
+    // Public identifier sent with every request.
+    keyId: text("key_id").notNull(),
+    // The signing secret, encrypted at rest. It has to be recoverable to verify signatures.
+    secretEnc: text("secret_enc").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("api_keys_hash_idx").on(t.keyHash), index("api_keys_org_idx").on(t.orgId)],
+  (t) => [uniqueIndex("api_keys_key_id_idx").on(t.keyId), index("api_keys_org_idx").on(t.orgId)],
 );
 
 export const rules = pgTable(

@@ -1,33 +1,62 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { sha256 } from "@/lib/crypto";
+import { decryptSecret } from "@/lib/crypto";
+import { verifySignature } from "@/lib/signing";
 import { runCheck } from "@/lib/check";
 
 export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 4096;
 
 function error(status: number, code: string, message: string) {
   return Response.json({ error: { code, message } }, { status });
 }
 
 export async function POST(request: Request) {
-  const header = request.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  if (!token) {
-    return error(401, "missing_api_key", "Send your API key as: Authorization: Bearer <key>");
+  const keyId = request.headers.get("x-xerobee-key")?.trim() ?? "";
+  const timestamp = request.headers.get("x-xerobee-timestamp")?.trim() ?? "";
+  const signature = request.headers.get("x-xerobee-signature")?.trim() ?? "";
+  if (!keyId || !timestamp || !signature) {
+    return error(
+      401,
+      "missing_signature",
+      "Send the X-Xerobee-Key, X-Xerobee-Timestamp, and X-Xerobee-Signature headers.",
+    );
   }
+
+  // The signature covers the body exactly as sent, so it is read as text before parsing.
+  const rawBody = await request.text();
+  if (rawBody.length > MAX_BODY_BYTES) return error(413, "body_too_large", "The request body is too large.");
 
   const db = await getDb();
   const [found] = await db
     .select({ key: schema.apiKeys, org: schema.orgs })
     .from(schema.apiKeys)
     .innerJoin(schema.orgs, eq(schema.orgs.id, schema.apiKeys.orgId))
-    .where(and(eq(schema.apiKeys.keyHash, sha256(token)), isNull(schema.apiKeys.revokedAt)))
+    .where(and(eq(schema.apiKeys.keyId, keyId), isNull(schema.apiKeys.revokedAt)))
     .limit(1);
-  if (!found) return error(401, "invalid_api_key", "That API key is not valid or has been revoked.");
+  const secret = found ? decryptSecret(found.key.secretEnc) : null;
+  if (!found || !secret) return error(401, "invalid_key", "That key ID is not valid or has been revoked.");
+
+  const verdict = verifySignature(secret, timestamp, rawBody, signature);
+  if (verdict === "bad_timestamp" || verdict === "expired") {
+    return error(
+      401,
+      "timestamp_out_of_range",
+      "X-Xerobee-Timestamp must be the current Unix time in seconds, within five minutes of the server's clock.",
+    );
+  }
+  if (verdict !== "ok") {
+    return error(
+      401,
+      "invalid_signature",
+      "The signature doesn't match. Sign '<timestamp>.<body>' with HMAC-SHA256 and send it as hex.",
+    );
+  }
 
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     return error(400, "invalid_json", "The request body must be JSON.");
   }

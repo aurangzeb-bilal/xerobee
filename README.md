@@ -28,8 +28,10 @@ npm test
 
 ```
 POST /v1/check
-Authorization: Bearer xb_live_...
 Content-Type: application/json
+X-Xerobee-Key: xb_live_...
+X-Xerobee-Timestamp: 1796813800
+X-Xerobee-Signature: 9f2c...
 
 { "email": "ivan@mail.ru", "phone": "+447400123456", "context": "registration" }
 ```
@@ -70,7 +72,30 @@ The top-level `decision` is `block` if either field is blocked. The same outcome
 | `no_mail_server` | The domain has no mail or address records |
 | `invalid_number` | Not a valid phone number |
 
-Errors use `{"error": {"code", "message"}}` with status 400 (bad request) or 401 (missing, wrong, or revoked key).
+Errors use `{"error": {"code", "message"}}` with status 400 (bad request) or 401 (missing headers, unknown or revoked key, stale timestamp, or wrong signature).
+
+### Signing requests
+
+Each API key is a key ID (`xb_live_…`, public) and a secret (`xbs_…`, shown once). The secret is never sent; it signs each request:
+
+1. Take the current Unix time in seconds as the timestamp.
+2. Compute HMAC-SHA256 over `<timestamp>.<body>` using the secret, where the body is the exact bytes you send.
+3. Send the key ID, the timestamp, and the hex-encoded result in the three `X-Xerobee-*` headers.
+
+The server rejects timestamps more than five minutes from its own clock. Within that window a captured request can be replayed, which is acceptable here because a check changes nothing except the logs.
+
+```bash
+BODY='{"email": "someone@example.com", "context": "registration"}'
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$XEROBEE_SECRET" -hex | sed 's/^.* //')
+
+curl -X POST $XEROBEE_URL/v1/check \
+  -H "Content-Type: application/json" \
+  -H "X-Xerobee-Key: $XEROBEE_KEY_ID" \
+  -H "X-Xerobee-Timestamp: $TS" \
+  -H "X-Xerobee-Signature: $SIG" \
+  -d "$BODY"
+```
 
 Notes:
 
@@ -85,7 +110,8 @@ Copy [integrations/agama/XerobeeClient.java](integrations/agama/XerobeeClient.ja
 
 ```json
 "XEROBEE_URL": "https://your-xerobee-host",
-"XEROBEE_API_KEY": "xb_live_...",
+"XEROBEE_KEY_ID": "xb_live_...",
+"XEROBEE_SECRET": "xbs_...",
 "XEROBEE_FAIL_OPEN": "true"
 ```
 
@@ -98,7 +124,7 @@ if (!((Boolean) verdict.get("allowed"))) {
 }
 ```
 
-The client has a two-second timeout. With `XEROBEE_FAIL_OPEN` set to `true` (the default), a timeout, an outage, or a rejected API key lets the signup continue; set it to `false` to block instead.
+The client signs each request and has a two-second timeout. The Janssen host's clock must be accurate to within five minutes. With `XEROBEE_FAIL_OPEN` set to `true` (the default), a timeout, an outage, or a rejected key or signature lets the signup continue; set it to `false` to block instead.
 
 ## Deploying
 
@@ -108,6 +134,7 @@ The app is one container plus a Postgres database.
 |---|---|
 | `DATABASE_URL` | Postgres connection string. Required in production. |
 | `SESSION_SECRET` | At least 32 characters; signs dashboard sessions. Generate with `openssl rand -hex 32`. |
+| `KEY_ENCRYPTION_SECRET` | At least 32 characters; encrypts API signing secrets in the database. If it is lost or changed, every API key must be recreated. |
 | `PORT` | Defaults to 8080 in the container. |
 
 Migrations in `drizzle/` are applied automatically at startup. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new migration.
@@ -117,7 +144,7 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 | Path | Contents |
 |---|---|
 | `src/engine/` | The rule engine: pure functions, no database or network. Tested in `engine.test.ts`. |
-| `src/lib/` | Database-backed check runner, DNS and disposable-domain lookups, sessions, key hashing. |
+| `src/lib/` | Database-backed check runner, request signing, DNS and disposable-domain lookups, sessions, secret encryption. |
 | `src/app/v1/check/` | The public API endpoint. |
 | `src/app/(app)/` | Dashboard pages: rules, logs, API keys, settings. |
 | `src/db/` | Schema and connection. Every table carries `org_id`. |
@@ -127,5 +154,5 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 
 - Rate limiting on the API and on dashboard sign-in.
 - More than one user or organisation through the UI (the schema supports it; `/setup` creates only the first).
-- Request signing (HMAC) as an alternative to bearer keys.
+- Single-use nonces, which would block replays inside the five-minute window.
 - Log retention: masked logs are kept indefinitely.
