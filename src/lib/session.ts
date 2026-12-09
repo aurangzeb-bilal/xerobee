@@ -10,7 +10,13 @@ const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 interface SessionPayload {
   uid: string;
   exp: number;
+  // Absent on a full session. "2fa" marks the short-lived token issued after the
+  // password step, which must never be accepted as a session.
+  typ?: "2fa";
 }
+
+const PENDING_COOKIE = "xb_2fa";
+const PENDING_MAX_AGE_SECONDS = 5 * 60;
 
 export async function startSession(userId: string) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE_SECONDS;
@@ -23,13 +29,35 @@ export async function startSession(userId: string) {
   });
 }
 
+// After a correct password, a user with two-step sign-in gets this marker instead of a session.
+export async function startPendingTwoFactor(userId: string) {
+  const exp = Math.floor(Date.now() / 1000) + PENDING_MAX_AGE_SECONDS;
+  (await cookies()).set(PENDING_COOKIE, signToken({ uid: userId, exp, typ: "2fa" } satisfies SessionPayload), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: PENDING_MAX_AGE_SECONDS,
+  });
+}
+
+export async function pendingTwoFactorUserId(): Promise<string | null> {
+  const payload = verifyToken<SessionPayload>((await cookies()).get(PENDING_COOKIE)?.value);
+  if (!payload || payload.typ !== "2fa" || payload.exp < Date.now() / 1000) return null;
+  return payload.uid;
+}
+
+export async function clearPendingTwoFactor() {
+  (await cookies()).delete(PENDING_COOKIE);
+}
+
 export async function endSession() {
   (await cookies()).delete(COOKIE);
 }
 
 export async function currentUser() {
   const payload = verifyToken<SessionPayload>((await cookies()).get(COOKIE)?.value);
-  if (!payload || payload.exp < Date.now() / 1000) return null;
+  if (!payload || payload.typ || payload.exp < Date.now() / 1000) return null;
   const db = await getDb();
   const [row] = await db
     .select({ user: schema.users, org: schema.orgs })

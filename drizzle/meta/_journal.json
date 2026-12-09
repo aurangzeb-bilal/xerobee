@@ -15,6 +15,13 @@
       "when": 1796816328362,
       "tag": "0001_add_preview_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796818559824,
+      "tag": "0002_add_two_step_sign_in",
+      "breakpoints": true
     }
   ]
 }

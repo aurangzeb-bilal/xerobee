@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
 import { generateApiKey, hashPassword, verifyPassword } from "@/lib/crypto";
-import { endSession, hasAnyUser, requireUser, startSession } from "@/lib/session";
+import { endSession, hasAnyUser, requireUser, startPendingTwoFactor, startSession } from "@/lib/session";
 import { runCheck, type CheckOutput } from "@/lib/check";
 import { normalizeRuleValue } from "@/engine/rules";
 import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
@@ -58,6 +58,11 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
   if (!user || !verifyPassword(password, user.passwordHash)) {
     failedLoginPerIp.take(address);
     return { error: "That email or password isn't right." };
+  }
+  // With two-step sign-in on, the password alone does not start a session.
+  if (user.totpEnabledAt) {
+    await startPendingTwoFactor(user.id);
+    redirect("/login/verify");
   }
   await startSession(user.id);
   redirect("/rules");
