@@ -2,7 +2,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { sha256 } from "@/lib/crypto";
 import { runCheck } from "@/lib/check";
-import { clientAddress, limiters, rateLimitHeaders } from "@/lib/rate-limit";
+import { clientAddress, limiters, perKeyLimiter, rateLimitHeaders } from "@/lib/rate-limit";
+import { entitlement, quotaFor, recordUsage } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ function tooManyRequests(message: string, headers: Record<string, string>) {
 }
 
 export async function POST(request: Request) {
-  const { perKey, failedAuthPerIp } = limiters();
+  const { failedAuthPerIp } = limiters();
   const address = clientAddress(request);
 
   // Only rejected credentials count against the address, so a valid key keeps
@@ -42,7 +43,14 @@ export async function POST(request: Request) {
     .limit(1);
   if (!found) return rejectCredentials("invalid_api_key", "That API key is not valid or has been revoked.");
 
-  const quota = perKey.take(found.key.id);
+  // A lapsed subscription stops the API. Callers that fail open, such as the
+  // Agama client, then let signups through unchecked.
+  const plan = await entitlement(found.app.orgId);
+  if (!plan.state.usable) {
+    return error(402, "subscription_inactive", "This organisation's subscription is inactive. Checks are not being made.");
+  }
+
+  const quota = perKeyLimiter(plan.limits.ratePerMinute).take(found.key.id);
   const quotaHeaders = rateLimitHeaders(quota);
   if (!quota.allowed) {
     return tooManyRequests(`This key is limited to ${quota.limit} checks a minute. Try again shortly.`, quotaHeaders);
@@ -75,6 +83,19 @@ export async function POST(request: Request) {
     return error(400, "nothing_to_check", "Send an email, a phone, an ip, or a combination.");
   }
 
+  const live = found.key.env === "live";
+  if (live) {
+    const month = await quotaFor(found.app.orgId, plan.limits);
+    if (month.level === "blocked") {
+      return error(
+        402,
+        "quota_exceeded",
+        `This month's allowance of ${month.allowed} checks, and the margin above it, is used up. Checks are not being made.`,
+        quotaHeaders,
+      );
+    }
+  }
+
   const result = await runCheck(
     found.app,
     {
@@ -83,10 +104,11 @@ export async function POST(request: Request) {
       ip: hasIp ? (ip as string) : undefined,
       context: context as string | undefined,
     },
-    { record: found.key.env === "live", apiKeyId: found.key.id },
+    { record: live, apiKeyId: found.key.id },
   );
 
   await db.update(schema.apiKeys).set({ lastUsedAt: new Date() }).where(eq(schema.apiKeys.id, found.key.id));
+  if (live) await recordUsage(found.app.orgId, plan.limits);
 
   // The same outcome is repeated in headers so callers without a JSON parser
   // (such as Agama flow code) can read it directly.

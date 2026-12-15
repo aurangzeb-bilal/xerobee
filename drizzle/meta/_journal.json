@@ -50,6 +50,13 @@
       "when": 1797312815400,
       "tag": "0006_add_ip_to_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797326502582,
+      "tag": "0007_add_subscriptions",
+      "breakpoints": true
     }
   ]
 }

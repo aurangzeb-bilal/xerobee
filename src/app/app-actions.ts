@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { currentApp, listApps, rememberApp } from "@/lib/app";
 import { requireUser } from "@/lib/session";
-import { can, deniedMessage } from "@/lib/roles";
+import { entitlement, planLimitMessage, writeDenied } from "@/lib/subscription";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
@@ -30,8 +30,10 @@ export async function switchAppAction(form: FormData) {
 }
 
 export async function createAppAction(_prev: AppState, form: FormData): Promise<AppState> {
-  const { org, user } = await requireUser();
-  if (!can(user.role, "apps.manage")) return { error: deniedMessage(user.role) };
+  const session = await requireUser();
+  const { org } = session;
+  const denied = await writeDenied(session, "apps.manage");
+  if (denied) return { error: denied };
   const name = text(form, "name");
   const problem = nameProblem(name);
   if (problem) return { error: problem };
@@ -40,7 +42,8 @@ export async function createAppAction(_prev: AppState, form: FormData): Promise<
   if (all.some((app) => app.name.toLowerCase() === name.toLowerCase())) {
     return { error: "You already have an app with that name." };
   }
-  if (all.length >= 25) return { error: "You can have up to 25 apps." };
+  const { limits } = await entitlement(org.id);
+  if (all.length >= limits.maxApps) return { error: planLimitMessage("apps", limits.maxApps) };
 
   const db = await getDb();
   const [created] = await db.insert(schema.apps).values({ orgId: org.id, name }).returning();
@@ -51,8 +54,10 @@ export async function createAppAction(_prev: AppState, form: FormData): Promise<
 }
 
 export async function renameAppAction(_prev: AppState, form: FormData): Promise<AppState> {
-  const { org, user } = await requireUser();
-  if (!can(user.role, "apps.manage")) return { error: deniedMessage(user.role) };
+  const session = await requireUser();
+  const { org } = session;
+  const denied = await writeDenied(session, "apps.manage");
+  if (denied) return { error: denied };
   const name = text(form, "name");
   const problem = nameProblem(name);
   if (problem) return { error: problem };
@@ -73,8 +78,10 @@ export async function renameAppAction(_prev: AppState, form: FormData): Promise<
 // Deletes an app with its rules and logs. Refused while the app still has working keys,
 // so a flow that is calling the API cannot be cut off by accident.
 export async function deleteAppAction(_prev: AppState, form: FormData): Promise<AppState> {
-  const { org, user } = await requireUser();
-  if (!can(user.role, "apps.manage")) return { error: deniedMessage(user.role) };
+  const session = await requireUser();
+  const { org } = session;
+  const denied = await writeDenied(session, "apps.manage");
+  if (denied) return { error: denied };
   const { all, current } = await currentApp(org.id);
   const target = all.find((app) => app.id === text(form, "appId"));
   if (!target) return { error: "That app no longer exists." };

@@ -84,14 +84,12 @@ function envLimit(name: string, fallback: number): number {
 
 // One limiter set per process, surviving dev-mode hot reloads.
 const globalStore = globalThis as unknown as {
-  __xerobeeLimiters?: { perKey: RateLimiter; failedAuthPerIp: RateLimiter; failedLoginPerIp: RateLimiter };
+  __xerobeeLimiters?: { failedAuthPerIp: RateLimiter; failedLoginPerIp: RateLimiter };
 };
 
 export function limiters() {
   if (!globalStore.__xerobeeLimiters) {
     globalStore.__xerobeeLimiters = {
-      // Checks per API key per minute.
-      perKey: new RateLimiter(envLimit("RATE_LIMIT_PER_MINUTE", 300), 60),
       // Rejected credentials per client address per minute, to slow down key guessing.
       failedAuthPerIp: new RateLimiter(envLimit("RATE_LIMIT_FAILED_AUTH_PER_MINUTE", 20), 60),
       // Failed dashboard sign-ins per client address per 15 minutes.
@@ -99,6 +97,20 @@ export function limiters() {
     };
   }
   return globalStore.__xerobeeLimiters;
+}
+
+// Checks per API key per minute come from the organisation's plan. This is the
+// limiter for one such rate. One limiter per distinct rate, so a
+// change of plan takes effect on the next request.
+const perKeyByRate = new Map<number, RateLimiter>();
+
+export function perKeyLimiter(ratePerMinute: number): RateLimiter {
+  let limiter = perKeyByRate.get(ratePerMinute);
+  if (!limiter) {
+    limiter = new RateLimiter(ratePerMinute, 60);
+    perKeyByRate.set(ratePerMinute, limiter);
+  }
+  return limiter;
 }
 
 // The app sits behind a reverse proxy that sets X-Forwarded-For to the real client address.

@@ -3,6 +3,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -17,6 +18,92 @@ export const orgs = pgTable("orgs", {
   name: text("name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// A plan is a named set of limits that a subscription points at.
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    // Live checks allowed per calendar month (UTC).
+    monthlyChecks: integer("monthly_checks").notNull(),
+    maxApps: integer("max_apps").notNull(),
+    maxMembers: integer("max_members").notNull(),
+    // Per app.
+    maxRules: integer("max_rules").notNull(),
+    maxLimits: integer("max_limits").notNull(),
+    // Checks per API key per minute.
+    ratePerMinute: integer("rate_per_minute").notNull(),
+    logRetentionDays: integer("log_retention_days").notNull(),
+    // Length of the trial a new client on this plan starts with.
+    trialDays: integer("trial_days").notNull().default(14),
+    // An archived plan can't be given to anyone new; clients already on it keep it.
+    archived: boolean("archived").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("plans_name_idx").on(t.name)],
+);
+
+// One per organisation. What the status means at a given moment, including
+// grace periods, is worked out in src/engine/subscription.ts.
+export const subscriptions = pgTable("subscriptions", {
+  orgId: uuid("org_id").primaryKey().references(() => orgs.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => plans.id),
+  // "trialing" | "active" | "suspended" | "cancelled"
+  status: text("status").notNull(),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  // How many trials this organisation has been given, counting the first.
+  trialsGranted: integer("trials_granted").notNull().default(0),
+  // For an active subscription: paid up to here. Empty means no end date.
+  paidUntil: timestamp("paid_until", { withTimezone: true }),
+  // Private notes for platform staff.
+  notes: text("notes").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Replaces one of the plan's limits for one organisation, optionally until a date.
+export const planOverrides = pgTable(
+  "plan_overrides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    // One of the limit keys in src/engine/subscription.ts.
+    key: text("key").notNull(),
+    value: integer("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    note: text("note").notNull().default(""),
+    createdBy: text("created_by").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("plan_overrides_org_key_idx").on(t.orgId, t.key)],
+);
+
+// Live checks made by an organisation in one calendar month (UTC), "2026-12".
+export const usageMonths = pgTable(
+  "usage_months",
+  {
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    checks: integer("checks").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.month] })],
+);
+
+// What platform staff did in the back office, and to whom.
+export const adminEvents = pgTable(
+  "admin_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actor: text("actor").notNull(),
+    orgId: uuid("org_id"),
+    orgName: text("org_name").notNull().default(""),
+    action: text("action").notNull(),
+    detail: text("detail").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("admin_events_created_idx").on(t.createdAt), index("admin_events_org_idx").on(t.orgId)],
+);
 
 // An organisation has one or more apps. Each app has its own rules, built-in
 // check settings, logs, and stats, and every API key belongs to one app, so a
@@ -46,6 +133,8 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     // "owner" | "admin" | "editor" | "reader". See src/lib/roles.ts for what each may do.
     role: text("role").notNull(),
+    // Platform staff, who run the back office for every organisation. Separate from the role above.
+    platformAdmin: boolean("platform_admin").notNull().default(false),
     // SHA-256 of a one-time link that lets the user choose a new password.
     resetTokenHash: text("reset_token_hash"),
     resetExpiresAt: timestamp("reset_expires_at", { withTimezone: true }),
@@ -188,6 +277,9 @@ export const checkLogs = pgTable(
 );
 
 export type Org = typeof orgs.$inferSelect;
+export type Plan = typeof plans.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type PlanOverride = typeof planOverrides.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Invite = typeof invites.$inferSelect;
 export type App = typeof apps.$inferSelect;

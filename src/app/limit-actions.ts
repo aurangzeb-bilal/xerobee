@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { currentApp } from "@/lib/app";
-import { can, deniedMessage } from "@/lib/roles";
+import { entitlement, planLimitMessage, writeDenied } from "@/lib/subscription";
 import { requireUser } from "@/lib/session";
 import { LIMIT_WINDOWS, MAX_LIMIT_COUNT, describeLimit, normalizeLimitValue } from "@/engine/velocity";
 
@@ -15,11 +15,12 @@ export interface LimitState {
   ok?: boolean;
 }
 
-const MAX_LIMITS_PER_APP = 50;
 
 export async function createLimitAction(_prev: LimitState, form: FormData): Promise<LimitState> {
-  const { org, user } = await requireUser();
-  if (!can(user.role, "rules.edit")) return { error: deniedMessage(user.role) };
+  const session = await requireUser();
+  const { org } = session;
+  const denied = await writeDenied(session, "rules.edit");
+  if (denied) return { error: denied };
 
   const scope = text(form, "scope");
   const normalized = normalizeLimitValue(scope, text(form, "value"));
@@ -38,7 +39,8 @@ export async function createLimitAction(_prev: LimitState, form: FormData): Prom
   const { current: app } = await currentApp(org.id);
   const db = await getDb();
   const existing = await db.select().from(schema.velocityLimits).where(eq(schema.velocityLimits.appId, app.id));
-  if (existing.length >= MAX_LIMITS_PER_APP) return { error: `An app can have up to ${MAX_LIMITS_PER_APP} limits.` };
+  const { limits } = await entitlement(org.id);
+  if (existing.length >= limits.maxLimits) return { error: planLimitMessage("velocity limits in an app", limits.maxLimits) };
   if (existing.some((l) => l.scope === scope && l.value === normalized.value && l.windowSeconds === windowSeconds)) {
     return { error: `${app.name} already has a limit for "${describeLimit(scope, normalized.value)}" over that window.` };
   }
@@ -58,8 +60,9 @@ export async function createLimitAction(_prev: LimitState, form: FormData): Prom
 
 // The limit named in the form, if the signed-in person may change it.
 async function editableLimit(form: FormData) {
-  const { org, user } = await requireUser();
-  if (!can(user.role, "rules.edit")) return null;
+  const session = await requireUser();
+  if (await writeDenied(session, "rules.edit")) return null;
+  const { org } = session;
   return and(eq(schema.velocityLimits.id, text(form, "id")), eq(schema.velocityLimits.orgId, org.id));
 }
 
