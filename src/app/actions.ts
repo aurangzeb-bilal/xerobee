@@ -190,9 +190,14 @@ export async function testCheckAction(_prev: TestState, form: FormData): Promise
   const { org } = await requireUser();
   const email = text(form, "email");
   const phone = text(form, "phone");
-  if (!email && !phone) return { error: "Enter an email, a phone number, or both." };
+  const ip = text(form, "ip");
+  if (!email && !phone && !ip) return { error: "Enter an email, a phone number, an IP address, or a combination." };
   const { current: app } = await currentApp(org.id);
-  const result = await runCheck(app, { email: email || undefined, phone: phone || undefined }, { record: false });
+  const result = await runCheck(
+    app,
+    { email: email || undefined, phone: phone || undefined, ip: ip || undefined },
+    { record: false },
+  );
 
   const listBlocks = builtInMode(app.blockDisposable, app.previewDisposable) === "block";
   const listed = result.email?.decision === "allow" && result.email.domain ? disposableMatch(result.email.domain) : null;

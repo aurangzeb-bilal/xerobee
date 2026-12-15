@@ -1,7 +1,8 @@
 import { isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { DOMAIN_RE, isEmailSyntaxValid } from "./email";
 import { stripPhone } from "./phone";
-import { EMAIL_MATCH_TYPES, LINE_TYPES, PHONE_MATCH_TYPES } from "./types";
+import { formatIp, formatRange, parseIp, parseRange } from "./ip";
+import { EMAIL_MATCH_TYPES, IP_MATCH_TYPES, LINE_TYPES, PHONE_MATCH_TYPES } from "./types";
 
 export type NormalizedRule =
   | { ok: true; value: string }
@@ -63,5 +64,21 @@ export function normalizeRuleValue(channel: string, matchType: string, raw: stri
       : { ok: false, error: "Pick a line type from the list." };
   }
 
-  return { ok: false, error: "Pick email or phone." };
+  if (channel === "ip") {
+    if (!(IP_MATCH_TYPES as string[]).includes(matchType)) {
+      return { ok: false, error: "Pick a match type for IP." };
+    }
+    if (matchType === "exact") {
+      const ip = value.includes("/") ? null : parseIp(value);
+      return ip
+        ? { ok: true, value: formatIp(ip) }
+        : { ok: false, error: "Enter one IP address, like 203.0.113.7. For several, use a range." };
+    }
+    const range = parseRange(value);
+    return range
+      ? { ok: true, value: formatRange(range) }
+      : { ok: false, error: "Enter a range like 203.0.113.0/24 or 2001:db8::/32." };
+  }
+
+  return { ok: false, error: "Pick email, phone, or IP." };
 }

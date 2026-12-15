@@ -1,10 +1,12 @@
-export type Channel = "email" | "phone";
+export type Channel = "email" | "phone" | "ip";
 export type Action = "allow" | "block";
 export type EmailMatchType = "domain" | "exact" | "pattern";
 export type PhoneMatchType = "prefix" | "exact" | "country" | "line_type";
 
 export const EMAIL_MATCH_TYPES: EmailMatchType[] = ["domain", "exact", "pattern"];
 export const PHONE_MATCH_TYPES: PhoneMatchType[] = ["prefix", "exact", "country", "line_type"];
+export type IpMatchType = "exact" | "range";
+export const IP_MATCH_TYPES: IpMatchType[] = ["exact", "range"];
 
 export const LINE_TYPES = [
   "mobile",
@@ -74,4 +76,12 @@ export interface PhoneResult {
   e164: string | null;
   country: string | null;
   line_type: string | null;
+}
+
+export interface IpResult {
+  valid: boolean;
+  decision: Action;
+  reason: "ok" | "rule_allowed" | "rule_blocked" | "invalid_ip" | "velocity_limit";
+  rule_id: string | null;
+  normalized: string | null;
 }

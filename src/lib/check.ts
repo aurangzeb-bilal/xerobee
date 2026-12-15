@@ -1,9 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { App } from "@/db/schema";
-import { checkEmailWithPreview, checkPhoneWithPreview } from "@/engine/preview";
-import { maskEmail, maskPhone } from "@/engine/mask";
-import type { CheckMode, EmailResult, PhoneResult, WouldBlock } from "@/engine/types";
+import { checkEmailWithPreview, checkIpWithPreview, checkPhoneWithPreview } from "@/engine/preview";
+import { maskEmail, maskIp, maskPhone } from "@/engine/mask";
+import type { CheckMode, EmailResult, IpResult, PhoneResult, WouldBlock } from "@/engine/types";
 import { isDisposable, resolveMx } from "./lookups";
 import { enabledLimits, evaluateLimits } from "./velocity";
 import type { LimitOutcome } from "@/engine/velocity";
@@ -11,6 +11,8 @@ import type { LimitOutcome } from "@/engine/velocity";
 export interface CheckInput {
   email?: string;
   phone?: string;
+  // The address of the person signing up, as seen by the calling flow.
+  ip?: string;
   context?: string;
 }
 
@@ -20,6 +22,7 @@ export interface CheckOutput {
   would_block: boolean;
   email?: EmailResult & Limited;
   phone?: PhoneResult & Limited;
+  ip?: IpResult & Limited;
 }
 
 interface Limited {
@@ -73,6 +76,7 @@ export async function runCheck(app: App, input: CheckInput, options: RunOptions)
       })
     : undefined;
   let phone = input.phone ? checkPhoneWithPreview(input.phone, rules) : undefined;
+  let ip = input.ip ? checkIpWithPreview(input.ip, rules) : undefined;
 
   // Velocity limits come last. A value an allow rule lets through is trusted and
   // is neither counted nor limited.
@@ -82,21 +86,26 @@ export async function runCheck(app: App, input: CheckInput, options: RunOptions)
   if (phone && phone.reason !== "rule_allowed") {
     phone = withLimits(phone, await evaluateLimits(limits, "phone", { phone }, options.record));
   }
+  if (ip && ip.valid && ip.reason !== "rule_allowed") {
+    ip = withLimits(ip, await evaluateLimits(limits, "ip", { ip }, options.record));
+  }
 
-  const decision = email?.decision === "block" || phone?.decision === "block" ? "block" : "allow";
-  const wouldBlock = decision === "allow" && !!(email?.would_block || phone?.would_block);
+  const parts = [email, phone, ip];
+  const decision = parts.some((part) => part?.decision === "block") ? "block" : "allow";
+  const wouldBlock = decision === "allow" && parts.some((part) => !!part?.would_block);
   const output: CheckOutput = {
     decision,
     would_block: wouldBlock,
     ...(email && { email }),
     ...(phone && { phone }),
+    ...(ip && { ip }),
   };
 
   if (options.record) {
     // Rules in preview count their hits too, so their impact is visible before they are enforced.
-    const hitIds = [email?.rule_id, phone?.rule_id, email?.would_block?.rule_id, phone?.would_block?.rule_id].filter(
-      (id): id is string => !!id,
-    );
+    const hitIds = parts
+      .flatMap((part) => [part?.rule_id, part?.would_block?.rule_id])
+      .filter((id): id is string => !!id);
     if (hitIds.length > 0) {
       await db
         .update(schema.rules)
@@ -114,6 +123,8 @@ export async function runCheck(app: App, input: CheckInput, options: RunOptions)
       emailReason: email?.would_block?.reason ?? email?.reason ?? null,
       phoneMasked: input.phone ? maskPhone(phone?.e164 ?? input.phone.trim().slice(0, 32)) : null,
       phoneReason: phone?.would_block?.reason ?? phone?.reason ?? null,
+      ipMasked: ip?.normalized ? maskIp(ip.normalized) : null,
+      ipReason: ip?.would_block?.reason ?? ip?.reason ?? null,
       wouldBlock,
       latencyMs: Date.now() - started,
     });

@@ -173,6 +173,9 @@ export const checkLogs = pgTable(
     emailReason: text("email_reason"),
     phoneMasked: text("phone_masked"),
     phoneReason: text("phone_reason"),
+    // The caller's address as reported by the flow, masked to its network part.
+    ipMasked: text("ip_masked"),
+    ipReason: text("ip_reason"),
     // True when the check was allowed but a rule or built-in check in preview would have blocked it.
     wouldBlock: boolean("would_block").notNull().default(false),
     latencyMs: integer("latency_ms").notNull().default(0),

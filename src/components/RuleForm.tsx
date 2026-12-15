@@ -17,11 +17,15 @@ const MATCH_OPTIONS = {
     { value: "country", label: "Country", placeholder: "GB" },
     { value: "line_type", label: "Line type", placeholder: "" },
   ],
+  ip: [
+    { value: "exact", label: "Exact address", placeholder: "203.0.113.7" },
+    { value: "range", label: "Range", placeholder: "203.0.113.0/24" },
+  ],
 } as const;
 
 export function RuleForm() {
   const [state, formAction, pending] = useActionState(createRuleAction, {});
-  const [channel, setChannel] = useState<"email" | "phone">("email");
+  const [channel, setChannel] = useState<"email" | "phone" | "ip">("email");
   const [matchType, setMatchType] = useState<string>("domain");
   const valueRef = useRef<HTMLInputElement>(null);
 
@@ -53,13 +57,14 @@ export function RuleForm() {
             name="channel"
             value={channel}
             onChange={(e) => {
-              const next = e.target.value as "email" | "phone";
+              const next = e.target.value as "email" | "phone" | "ip";
               setChannel(next);
               setMatchType(MATCH_OPTIONS[next][0].value);
             }}
           >
             <option value="email">Email</option>
             <option value="phone">Phone</option>
+            <option value="ip">IP address</option>
           </select>
         </div>
         <div className="field">

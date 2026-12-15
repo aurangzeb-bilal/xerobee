@@ -33,10 +33,10 @@ POST /v1/check
 Authorization: Bearer xb_live_...
 Content-Type: application/json
 
-{ "email": "ivan@mail.ru", "phone": "+447400123456", "context": "registration" }
+{ "email": "ivan@mail.ru", "phone": "+447400123456", "ip": "203.0.113.7", "context": "registration" }
 ```
 
-Send `email`, `phone`, or both. `context` is a free-text label that shows up in the logs.
+Send `email`, `phone`, or both. `ip` is optional: the address of the person signing up, as seen by your flow's server. `context` is a free-text label that shows up in the logs.
 
 ```json
 {
@@ -60,11 +60,19 @@ Send `email`, `phone`, or both. `context` is a free-text label that shows up in 
     "e164": "+447400123456",
     "country": "GB",
     "line_type": "mobile"
+  },
+  "ip": {
+    "valid": true,
+    "decision": "allow",
+    "reason": "ok",
+    "rule_id": null,
+    "would_block": null,
+    "normalized": "203.0.113.7"
   }
 }
 ```
 
-The top-level `decision` is `block` if either field is blocked. The same outcome is also sent as response headers (`X-Xerobee-Decision`, `X-Xerobee-Email-Reason`, `X-Xerobee-Phone-Reason`) for callers without a JSON parser.
+The top-level `decision` is `block` if any field is blocked. The same outcome is also sent as response headers (`X-Xerobee-Decision`, `X-Xerobee-Email-Reason`, `X-Xerobee-Phone-Reason`, `X-Xerobee-Ip-Reason`) for callers without a JSON parser.
 
 | Reason | Meaning |
 |---|---|
@@ -74,7 +82,19 @@ The top-level `decision` is `block` if either field is blocked. The same outcome
 | `disposable_domain` | On the built-in throwaway-provider list |
 | `no_mail_server` | The domain has no mail or address records |
 | `invalid_number` | Not a valid phone number |
-| `velocity_limit` | Too many checks shared this number, prefix, country, address, or domain in a short time |
+| `velocity_limit` | Too many checks shared this number, prefix, country, address, domain, or IP in a short time |
+| `invalid_ip` | The `ip` sent could not be read. It is ignored and never blocks |
+
+### IP addresses
+
+When a check carries an `ip`, two things apply to it:
+
+- **IP rules.** A rule can allow or block one address (`203.0.113.7`) or a range (`203.0.113.0/24`, `2001:db8::/32`). An exact address beats a range, a narrower range beats a wider one, and allow wins a tie. Rules can run in preview.
+- **A per-IP velocity limit.** "The same IP address" on the Limits page caps how many checks one address may make in a window.
+
+IPv4 and IPv6 are both accepted. An IPv4 address written in IPv6 form (`::ffff:203.0.113.7`) is treated as the IPv4 address. An `ip` that is missing, empty, or unreadable never blocks a check. Logs keep only the network part (`203.0.113.*`).
+
+The address is only as trustworthy as where the flow read it from: take it from the server's view of the request, never from what a mobile app or browser sends in its payload. Xerobee does not look up an address's country or whether it is a VPN.
 
 ### Preview mode
 
@@ -101,6 +121,7 @@ Each app has its own limits, set on the Limits page. A limit counts one of:
 - checks of the same phone number
 - email addresses on a given domain, or on each domain separately
 - checks of the same email address
+- checks from the same IP address
 
 and allows a number of them in any minute, 10 minutes, hour, or 24 hours. A limit of 20 lets 20 through in the window and blocks the next, with reason `velocity_limit` and a `limit_id` on the email or phone result.
 
@@ -200,6 +221,14 @@ if (!((Boolean) verdict.get("allowed"))) {
 }
 ```
 
+To apply IP rules and per-IP limits, pass the caller's address as a fifth argument:
+
+```java
+Map<String, Object> verdict = XerobeeClient.check(flowConfig, null, phone, "change_phone", XerobeeClient.clientIp(flowConfig));
+```
+
+`clientIp` reads the address on the server from the `X-Forwarded-For` header, counting from the end of the list because entries at the start can be forged by the caller. `XEROBEE_FORWARDED_HOPS` (default `1`) says how many entries your own proxies add after the caller's address: `1` fits one Google load balancer in front of Cloud Run, `0` when nothing is added after it, `2` when a second proxy sits behind the load balancer. Check it once by submitting from a device whose public address you know and reading the IP column in the logs. `clientIp` returns null if it can't read the request, and the check then runs without an IP.
+
 The client has a two-second timeout. With `XEROBEE_FAIL_OPEN` set to `true` (the default), a timeout, an outage, or a rejected API key lets the signup continue; set it to `false` to block instead.
 
 ## Deploying
@@ -243,6 +272,7 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 ## Not built yet
 
 - Per-key limits set from the dashboard; today one limit applies to every key.
+- IP country, VPN, proxy, and data-centre detection; today IP rules match addresses and ranges only.
 - More than one organisation through the UI (the schema supports it; `/setup` creates only the first).
 - Sending invite and password reset links by email; today they are copied and passed on by hand.
 - A record of who changed what.

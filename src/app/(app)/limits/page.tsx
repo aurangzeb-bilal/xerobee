@@ -24,7 +24,7 @@ export default async function LimitsPage() {
         <h1>Velocity limits for {app.name}</h1>
         <div className="muted">
           A limit stops a burst: once the allowed number of checks share the same number, prefix, country,
-          address, or domain inside the window, further ones are blocked until earlier checks age out. Blocked
+          address, domain, or IP inside the window, further ones are blocked until earlier checks age out. Blocked
           checks still count, so a burst that keeps coming stays blocked. Anything an allow rule lets through is
           neither counted nor limited.
         </div>

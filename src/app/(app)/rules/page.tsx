@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/session";
 import { deleteRuleAction, setRulePreviewAction, toggleRuleAction } from "@/app/actions";
 import { RuleForm } from "@/components/RuleForm";
 import { TestPanel } from "@/components/TestPanel";
-import { MATCH_LABELS, lineTypeLabel } from "@/lib/labels";
+import { CHANNEL_LABELS, MATCH_LABELS, lineTypeLabel } from "@/lib/labels";
 import { builtInMode } from "@/lib/check";
 import { disposableMatch } from "@/lib/lookups";
 import { currentApp } from "@/lib/app";
@@ -16,6 +16,7 @@ const FILTERS = [
   { key: "all", label: "All" },
   { key: "email", label: "Email" },
   { key: "phone", label: "Phone" },
+  { key: "ip", label: "IP" },
 ];
 
 export default async function RulesPage({ searchParams }: { searchParams: Promise<{ channel?: string }> }) {
@@ -23,7 +24,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
   const canEdit = can(user.role, "rules.edit");
   const { current: app } = await currentApp(org.id);
   const { channel } = await searchParams;
-  const filter = channel === "email" || channel === "phone" ? channel : "all";
+  const filter = channel === "email" || channel === "phone" || channel === "ip" ? channel : "all";
   const db = await getDb();
 
   const rules = await db
@@ -122,7 +123,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
               <tbody>
                 {rules.map((rule) => (
                   <tr key={rule.id} className={rule.enabled ? "" : "off"}>
-                    <td>{rule.channel === "email" ? "Email" : "Phone"}</td>
+                    <td>{CHANNEL_LABELS[rule.channel] ?? rule.channel}</td>
                     <td className="muted">{MATCH_LABELS[rule.matchType] ?? rule.matchType}</td>
                     <td>
                       {rule.matchType === "line_type" ? lineTypeLabel(rule.value) : <code>{rule.value}</code>}
