@@ -90,7 +90,7 @@ export async function verifyTwoFactorAction(_prev: CodeState, form: FormData): P
   }
 
   await clearPendingTwoFactor();
-  await startSession(user.id);
+  await startSession(user);
   redirect("/rules");
 }
 

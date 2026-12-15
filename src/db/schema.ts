@@ -44,6 +44,11 @@ export const users = pgTable(
     orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
+    // "owner" | "admin" | "editor" | "reader". See src/lib/roles.ts for what each may do.
+    role: text("role").notNull(),
+    // SHA-256 of a one-time link that lets the user choose a new password.
+    resetTokenHash: text("reset_token_hash"),
+    resetExpiresAt: timestamp("reset_expires_at", { withTimezone: true }),
     // Two-step sign-in. The authenticator secret is encrypted; it is stored from
     // the moment setup starts and only counts once totpEnabledAt is set.
     totpSecretEnc: text("totp_secret_enc"),
@@ -55,6 +60,23 @@ export const users = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email)],
+);
+
+// A person who has been invited but has not chosen a password yet. The invite
+// link is shown once to whoever created it; only its hash is stored.
+export const invites = pgTable(
+  "invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    invitedBy: text("invited_by").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex("invites_email_idx").on(t.email), uniqueIndex("invites_token_idx").on(t.tokenHash)],
 );
 
 export const apiKeys = pgTable(
@@ -124,6 +146,8 @@ export const checkLogs = pgTable(
 );
 
 export type Org = typeof orgs.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Invite = typeof invites.$inferSelect;
 export type App = typeof apps.$inferSelect;
 export type Rule = typeof rules.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;

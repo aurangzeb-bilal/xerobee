@@ -33,15 +33,22 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1796828654496,
-      "tag": "0004_drop_bearer_keys",
+      "when": 1797307202513,
+      "tag": "0004_add_team_roles",
       "breakpoints": true
     },
     {
       "idx": 5,
       "version": "7",
-      "when": 1796828654970,
-      "tag": "0005_add_signing_keys",
+      "when": 1797307573017,
+      "tag": "0005_drop_bearer_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797307573507,
+      "tag": "0006_add_signing_keys",
       "breakpoints": true
     }
   ]

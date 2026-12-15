@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { currentApp, listApps, rememberApp } from "@/lib/app";
 import { requireUser } from "@/lib/session";
+import { can, deniedMessage } from "@/lib/roles";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
@@ -29,7 +30,8 @@ export async function switchAppAction(form: FormData) {
 }
 
 export async function createAppAction(_prev: AppState, form: FormData): Promise<AppState> {
-  const { org } = await requireUser();
+  const { org, user } = await requireUser();
+  if (!can(user.role, "apps.manage")) return { error: deniedMessage(user.role) };
   const name = text(form, "name");
   const problem = nameProblem(name);
   if (problem) return { error: problem };
@@ -49,7 +51,8 @@ export async function createAppAction(_prev: AppState, form: FormData): Promise<
 }
 
 export async function renameAppAction(_prev: AppState, form: FormData): Promise<AppState> {
-  const { org } = await requireUser();
+  const { org, user } = await requireUser();
+  if (!can(user.role, "apps.manage")) return { error: deniedMessage(user.role) };
   const name = text(form, "name");
   const problem = nameProblem(name);
   if (problem) return { error: problem };
@@ -70,7 +73,8 @@ export async function renameAppAction(_prev: AppState, form: FormData): Promise<
 // Deletes an app with its rules and logs. Refused while the app still has working keys,
 // so a flow that is calling the API cannot be cut off by accident.
 export async function deleteAppAction(_prev: AppState, form: FormData): Promise<AppState> {
-  const { org } = await requireUser();
+  const { org, user } = await requireUser();
+  if (!can(user.role, "apps.manage")) return { error: deniedMessage(user.role) };
   const { all, current } = await currentApp(org.id);
   const target = all.find((app) => app.id === text(form, "appId"));
   if (!target) return { error: "That app no longer exists." };

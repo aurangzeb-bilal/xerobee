@@ -9,6 +9,7 @@ import { MATCH_LABELS, lineTypeLabel } from "@/lib/labels";
 import { builtInMode } from "@/lib/check";
 import { disposableMatch } from "@/lib/lookups";
 import { currentApp } from "@/lib/app";
+import { can } from "@/lib/roles";
 import { overriddenListEntry } from "@/engine/overrides";
 
 const FILTERS = [
@@ -18,7 +19,8 @@ const FILTERS = [
 ];
 
 export default async function RulesPage({ searchParams }: { searchParams: Promise<{ channel?: string }> }) {
-  const { org } = await requireUser();
+  const { org, user } = await requireUser();
+  const canEdit = can(user.role, "rules.edit");
   const { current: app } = await currentApp(org.id);
   const { channel } = await searchParams;
   const filter = channel === "email" || channel === "phone" ? channel : "all";
@@ -81,10 +83,12 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
-      <div className="card">
-        <h2>Add a rule</h2>
-        <RuleForm />
-      </div>
+      {canEdit && (
+        <div className="card">
+          <h2>Add a rule</h2>
+          <RuleForm />
+        </div>
+      )}
 
       <div className="card">
         <div className="tabs">
@@ -100,7 +104,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
         </div>
         {rules.length === 0 ? (
           <div className="empty">
-            Add your first rule above. Until then, only the built-in validity checks apply.
+            {canEdit ? "Add your first rule above. Until then, only" : "No rules yet. Only"} the built-in validity checks apply.
           </div>
         ) : (
           <div className="tablewrap">
@@ -135,6 +139,8 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
                     </td>
                     <td className="muted">{rule.hits.toLocaleString()}</td>
                     <td className="actions">
+                      {canEdit && (
+                        <>
                       {rule.action === "block" && (
                         <form action={setRulePreviewAction}>
                           <input type="hidden" name="id" value={rule.id} />
@@ -151,6 +157,8 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
                         <input type="hidden" name="id" value={rule.id} />
                         <button className="small danger">Delete</button>
                       </form>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
