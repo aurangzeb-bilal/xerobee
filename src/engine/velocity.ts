@@ -1,11 +1,19 @@
 import { normalizeRuleValue } from "./rules";
 
 // Velocity limits cap how many checks may share something in a short time:
-// the same number, a number prefix, a country, the same address, or a domain.
+// the same number, a number prefix, a country, the same address, a domain, or
+// the same IP address.
 // They exist mainly to stop SMS pumping, where a bot requests codes for many
 // numbers in one range, before any message is sent.
 
-export const LIMIT_SCOPES = ["phone_number", "phone_prefix", "phone_country", "email_address", "email_domain"] as const;
+export const LIMIT_SCOPES = [
+  "phone_number",
+  "phone_prefix",
+  "phone_country",
+  "email_address",
+  "email_domain",
+  "ip_address",
+] as const;
 export type LimitScope = (typeof LIMIT_SCOPES)[number];
 
 export const LIMIT_WINDOWS = [60, 600, 3600, 86400] as const;
@@ -26,8 +34,8 @@ export function isLimitScope(value: string): value is LimitScope {
   return (LIMIT_SCOPES as readonly string[]).includes(value);
 }
 
-export function limitChannel(scope: string): "email" | "phone" {
-  return scope.startsWith("email") ? "email" : "phone";
+export function limitChannel(scope: string): "email" | "phone" | "ip" {
+  return scope.startsWith("email") ? "email" : scope.startsWith("ip") ? "ip" : "phone";
 }
 
 type Normalized = { ok: true; value: string } | { ok: false; error: string };
@@ -37,7 +45,7 @@ type Normalized = { ok: true; value: string } | { ok: false; error: string };
 export function normalizeLimitValue(scope: string, raw: string): Normalized {
   const value = raw.trim();
   if (!isLimitScope(scope)) return { ok: false, error: "Pick what to count." };
-  if (scope === "phone_number" || scope === "email_address") return { ok: true, value: "" };
+  if (scope === "phone_number" || scope === "email_address" || scope === "ip_address") return { ok: true, value: "" };
   if (scope === "phone_prefix") {
     return value ? normalizeRuleValue("phone", "prefix", value) : { ok: false, error: "Enter a prefix, like +923." };
   }
@@ -50,13 +58,14 @@ export function normalizeLimitValue(scope: string, raw: string): Normalized {
 export interface LimitSubject {
   email?: { normalized: string | null; domain: string | null };
   phone?: { e164: string | null; country: string | null };
+  ip?: { normalized: string | null };
 }
 
 // The counter a check falls under for this limit, or null when the limit does
 // not apply to it. Two checks with the same key are counted together.
 export function limitKey(limit: EngineLimit, subject: LimitSubject): string | null {
   if (!limit.enabled) return null;
-  const { email, phone } = subject;
+  const { email, phone, ip } = subject;
   switch (limit.scope) {
     case "phone_number":
       return phone?.e164 ?? null;
@@ -73,6 +82,8 @@ export function limitKey(limit: EngineLimit, subject: LimitSubject): string | nu
       if (!limit.value) return domain;
       return domain === limit.value || domain.endsWith("." + limit.value) ? limit.value : null;
     }
+    case "ip_address":
+      return ip?.normalized ?? null;
     default:
       return null;
   }
@@ -119,6 +130,8 @@ export function describeLimit(scope: string, value: string): string {
       return "Checks of the same email address";
     case "email_domain":
       return value ? `Email addresses on ${value}` : "Email addresses on any one domain";
+    case "ip_address":
+      return "Checks from the same IP address";
     default:
       return scope;
   }

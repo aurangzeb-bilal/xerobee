@@ -5,7 +5,10 @@ export const MATCH_LABELS: Record<string, string> = {
   prefix: "Prefix",
   country: "Country",
   line_type: "Line type",
+  range: "Range",
 };
+
+export const CHANNEL_LABELS: Record<string, string> = { email: "Email", phone: "Phone", ip: "IP" };
 
 export const REASON_LABELS: Record<string, string> = {
   ok: "Passed all checks",
@@ -16,6 +19,7 @@ export const REASON_LABELS: Record<string, string> = {
   no_mail_server: "Domain can't receive mail",
   invalid_number: "Not a valid phone number",
   velocity_limit: "Over a velocity limit",
+  invalid_ip: "Not a readable IP address (ignored)",
 };
 
 // Wording for a block that was only previewed.

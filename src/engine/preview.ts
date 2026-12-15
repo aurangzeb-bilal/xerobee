@@ -1,6 +1,7 @@
 import { checkEmail, matchEmailRule } from "./email";
+import { checkIp } from "./ip";
 import { checkPhone } from "./phone";
-import type { CheckMode, EmailResult, EngineRule, MxStatus, PhoneResult, WouldBlock } from "./types";
+import type { CheckMode, EmailResult, EngineRule, IpResult, MxStatus, PhoneResult, WouldBlock } from "./types";
 
 export interface PreviewEmailOptions {
   disposable: CheckMode;
@@ -59,6 +60,19 @@ export function checkPhoneWithPreview(
     return { ...enforced, would_block: null };
   }
   const hypothetical = checkPhone(input, rules);
+  return {
+    ...enforced,
+    would_block:
+      hypothetical.decision === "block" ? { reason: hypothetical.reason, rule_id: hypothetical.rule_id } : null,
+  };
+}
+
+export function checkIpWithPreview(input: string, rules: EngineRule[]): IpResult & { would_block: WouldBlock | null } {
+  const enforced = checkIp(input, rules.filter((r) => !r.preview));
+  if (enforced.decision === "block" || !rules.some((r) => r.enabled && r.preview)) {
+    return { ...enforced, would_block: null };
+  }
+  const hypothetical = checkIp(input, rules);
   return {
     ...enforced,
     would_block:

@@ -35,7 +35,7 @@ export default async function LogsPage() {
       <div className="pagehead">
         <h1>Logs for {app.name}</h1>
         <div className="muted">
-          The latest 200 checks made with this app's live API keys. Emails and phone numbers are stored masked.
+          The latest 200 checks made with this app's live API keys. Emails, phone numbers, and IP addresses are stored masked.
         </div>
       </div>
       <div className="card">
@@ -50,6 +50,7 @@ export default async function LogsPage() {
                   <th>Decision</th>
                   <th>Email</th>
                   <th>Phone</th>
+                  <th>IP</th>
                   <th>Context</th>
                   <th>Latency</th>
                 </tr>
@@ -81,6 +82,18 @@ export default async function LogsPage() {
                         </>
                       ) : (
                         <span className="muted">–</span>
+                      )}
+                    </td>
+                    <td>
+                      {log.ipMasked ? (
+                        <>
+                          <code>{log.ipMasked}</code>
+                          {log.ipReason && log.ipReason !== "ok" && (
+                            <div className="muted">{reasonText(log.ipReason, log.wouldBlock)}</div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="muted">{log.ipReason === "invalid_ip" ? "Unreadable" : "–"}</span>
                       )}
                     </td>
                     <td className="muted">{log.context || "–"}</td>

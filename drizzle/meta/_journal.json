@@ -47,15 +47,22 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1797309827522,
-      "tag": "0006_drop_bearer_keys",
+      "when": 1797312815400,
+      "tag": "0006_add_ip_to_logs",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1797309828033,
-      "tag": "0007_add_signing_keys",
+      "when": 1797312960877,
+      "tag": "0007_drop_bearer_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797312961356,
+      "tag": "0008_add_signing_keys",
       "breakpoints": true
     }
   ]

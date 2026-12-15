@@ -27,7 +27,7 @@ function Line({ label, decision, reason, wouldBlock, detail }: LineProps) {
 
 export function TestPanel() {
   const [state, formAction, pending] = useActionState(testCheckAction, {});
-  const { email, phone } = state.result ?? {};
+  const { email, phone, ip } = state.result ?? {};
   return (
     // Submitting by hand keeps the typed values in place after each check.
     <form
@@ -45,6 +45,10 @@ export function TestPanel() {
         <div className="field grow">
           <label htmlFor="test-phone">Phone</label>
           <input id="test-phone" name="phone" type="text" placeholder="+447400123456" autoComplete="off" />
+        </div>
+        <div className="field">
+          <label htmlFor="test-ip">IP address (optional)</label>
+          <input id="test-ip" name="ip" type="text" placeholder="203.0.113.7" autoComplete="off" />
         </div>
         <button disabled={pending}>Check</button>
       </div>
@@ -73,6 +77,15 @@ export function TestPanel() {
               reason={phone.reason}
               wouldBlock={phone.would_block}
               detail={[phone.country, phone.line_type && lineTypeLabel(phone.line_type)].filter(Boolean).join(" · ")}
+            />
+          )}
+          {ip && (
+            <Line
+              label="IP"
+              decision={ip.decision}
+              reason={ip.reason}
+              wouldBlock={ip.would_block}
+              detail={ip.normalized ?? undefined}
             />
           )}
         </div>

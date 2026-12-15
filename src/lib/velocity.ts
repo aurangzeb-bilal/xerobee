@@ -24,7 +24,7 @@ export async function enabledLimits(appId: string): Promise<VelocityLimit[]> {
 // whatever its outcome, so a burst that keeps coming stays over the limit.
 export async function evaluateLimits(
   limits: VelocityLimit[],
-  channel: "email" | "phone",
+  channel: "email" | "phone" | "ip",
   subject: LimitSubject,
   record: boolean,
 ): Promise<LimitOutcome> {

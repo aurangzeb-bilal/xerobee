@@ -10,6 +10,7 @@ const SCOPES = [
   { value: "phone_number", label: "The same phone number", field: null, placeholder: "", required: false },
   { value: "email_domain", label: "Email addresses on a domain", field: "Domain (blank for each domain)", placeholder: "mail.ru", required: false },
   { value: "email_address", label: "The same email address", field: null, placeholder: "", required: false },
+  { value: "ip_address", label: "The same IP address", field: null, placeholder: "", required: false },
 ] as const;
 
 export function LimitForm() {

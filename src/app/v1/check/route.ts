@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   } catch {
     return error(400, "invalid_json", "The request body must be JSON.");
   }
-  const { email, phone, context } = (body ?? {}) as Record<string, unknown>;
+  const { email, phone, ip, context } = (body ?? {}) as Record<string, unknown>;
 
   const isText = (v: unknown, max: number) => typeof v === "string" && v.trim() !== "" && v.length <= max;
   if (email !== undefined && !isText(email, 320)) {
@@ -91,16 +91,26 @@ export async function POST(request: Request) {
   if (phone !== undefined && !isText(phone, 40)) {
     return error(400, "invalid_phone_field", "phone must be a non-empty string.");
   }
+  // An empty or missing ip is fine: flows send it only when they could read one.
+  if (ip !== undefined && ip !== null && (typeof ip !== "string" || ip.length > 64)) {
+    return error(400, "invalid_ip_field", "ip must be a string.");
+  }
   if (context !== undefined && typeof context !== "string") {
     return error(400, "invalid_context_field", "context must be a string.");
   }
-  if (email === undefined && phone === undefined) {
-    return error(400, "nothing_to_check", "Send an email, a phone, or both.");
+  const hasIp = typeof ip === "string" && ip.trim() !== "";
+  if (email === undefined && phone === undefined && !hasIp) {
+    return error(400, "nothing_to_check", "Send an email, a phone, an ip, or a combination.");
   }
 
   const result = await runCheck(
     found.app,
-    { email: email as string | undefined, phone: phone as string | undefined, context: context as string | undefined },
+    {
+      email: email as string | undefined,
+      phone: phone as string | undefined,
+      ip: hasIp ? (ip as string) : undefined,
+      context: context as string | undefined,
+    },
     { record: found.key.env === "live", apiKeyId: found.key.id },
   );
 
@@ -115,6 +125,7 @@ export async function POST(request: Request) {
   };
   if (result.email) headers["X-Xerobee-Email-Reason"] = result.email.reason;
   if (result.phone) headers["X-Xerobee-Phone-Reason"] = result.phone.reason;
+  if (result.ip) headers["X-Xerobee-Ip-Reason"] = result.ip.reason;
 
   return Response.json(result, { headers });
 }

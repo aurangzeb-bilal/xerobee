@@ -1,6 +1,6 @@
 {
-  "id": "8425a11a-a2e2-40e1-b81b-c148887d8c88",
-  "prevId": "19c1e003-d33f-4d55-8262-3cf2d3c60929",
+  "id": "d720d2b8-6e6d-48ca-81f6-7b809cd1f59c",
+  "prevId": "f97003a7-3fe8-4045-b806-c621bd6eda4e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -39,18 +39,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "key_id": {
-          "name": "key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secret_enc": {
-          "name": "secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -72,21 +60,6 @@
         }
       },
       "indexes": {
-        "api_keys_key_id_idx": {
-          "name": "api_keys_key_id_idx",
-          "columns": [
-            {
-              "expression": "key_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "api_keys_org_idx": {
           "name": "api_keys_org_idx",
           "columns": [
@@ -302,6 +275,18 @@
         },
         "phone_reason": {
           "name": "phone_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_masked": {
+          "name": "ip_masked",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_reason": {
+          "name": "ip_reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
