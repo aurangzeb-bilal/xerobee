@@ -4,11 +4,13 @@ import { requireUser } from "@/lib/session";
 import { revokeKeyAction } from "@/app/actions";
 import { KeyForm } from "@/components/KeyForm";
 import { currentApp } from "@/lib/app";
+import { can } from "@/lib/roles";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
 export default async function KeysPage() {
-  const { org } = await requireUser();
+  const { org, user } = await requireUser();
+  const canManage = can(user.role, "keys.manage");
   const { current: app } = await currentApp(org.id);
   const db = await getDb();
   const keys = await db
@@ -28,14 +30,20 @@ export default async function KeysPage() {
         </div>
       </div>
 
-      <div className="card">
-        <h2>Create a key</h2>
-        <KeyForm appId={app.id} />
-      </div>
+      {canManage && (
+        <div className="card">
+          <h2>Create a key</h2>
+          <KeyForm appId={app.id} />
+        </div>
+      )}
 
       <div className="card">
         {keys.length === 0 ? (
-          <div className="empty">Create a key above so a flow can check against {app.name}'s rules.</div>
+          <div className="empty">
+            {canManage
+              ? `Create a key above so a flow can check against ${app.name}'s rules.`
+              : `${app.name} has no API keys yet. An owner or admin can create one.`}
+          </div>
         ) : (
           <div className="tablewrap">
             <table>
@@ -62,7 +70,7 @@ export default async function KeysPage() {
                     <td className="muted">{dateFormat.format(key.createdAt)}</td>
                     <td className="muted">{key.lastUsedAt ? dateFormat.format(key.lastUsedAt) : "Never"}</td>
                     <td className="actions">
-                      {!key.revokedAt && (
+                      {canManage && !key.revokedAt && (
                         <form action={revokeKeyAction}>
                           <input type="hidden" name="id" value={key.id} />
                           <button className="small danger">Revoke</button>

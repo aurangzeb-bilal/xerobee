@@ -11,7 +11,7 @@ export default async function SetupPage() {
     <div className="authwrap">
       <div className="card">
         <h1>Set up Xerobee</h1>
-        <p className="muted">Create the first admin account for your organisation.</p>
+        <p className="muted">Create the owner account for your organisation. You can invite the rest of the team afterwards.</p>
         <AuthForm mode="setup" action={setupAction} />
       </div>
     </div>

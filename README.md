@@ -125,6 +125,26 @@ The app menu in the dashboard's top bar chooses which app the Rules, Logs, API k
 
 A new organisation starts with one app called "Default app".
 
+## Team and roles
+
+Under Team, an owner or admin invites people by email and gives each a role. Each role can also do everything the roles below it can.
+
+| Role | Can |
+|---|---|
+| Owner | Everything, including renaming the organisation and managing other owners and admins. |
+| Admin | Manage apps and API keys, and invite, change, or remove editors and readers. |
+| Editor | Add, change, and delete rules, and change the built-in check settings. |
+| Reader | View rules, logs, key names, and settings, and use the test box. |
+
+- Xerobee doesn't send email. Creating an invite shows a one-time link to pass on yourself; it expires after 7 days, and inviting the same email again replaces it.
+- Nobody can change their own role or remove themselves, so an organisation always has at least one owner.
+- Role changes and removals take effect on the person's next page load.
+- An owner or admin can create a one-time password reset link (24 hours) for someone they manage, and turn off that person's two-step sign-in if they've lost their authenticator.
+- Everyone can change their own password under Settings. Changing or resetting a password signs out that person's other sessions.
+- The account created at `/setup` is the organisation's first owner.
+
+Roles are defined in `src/lib/roles.ts` and enforced in the server actions, not only hidden in the interface.
+
 ## Two-step sign-in
 
 Each dashboard user can turn on two-step sign-in under Settings. It works with Google Authenticator, 1Password, Authy, and any other app that supports time-based codes.
@@ -134,7 +154,7 @@ Each dashboard user can turn on two-step sign-in under Settings. It works with G
 - Turning it off needs a current code or a recovery code.
 - A code is accepted once, and wrong codes count towards the failed sign-in limit.
 
-If someone loses both their authenticator and their recovery codes, reset them in the database, then have them sign in with their password and set it up again:
+If someone loses both their authenticator and their recovery codes, an owner or admin who manages them can turn it off from Team. For a sole owner, reset it in the database, then sign in with the password and set it up again:
 
 ```sql
 UPDATE users SET totp_secret_enc = NULL, totp_enabled_at = NULL, totp_last_step = NULL, recovery_code_hashes = NULL WHERE email = 'person@example.com';
@@ -195,13 +215,15 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 | `src/engine/` | The rule engine: pure functions, no database or network. Tested in `engine.test.ts`. |
 | `src/lib/` | Database-backed check runner, DNS and disposable-domain lookups, sessions, key hashing. |
 | `src/app/v1/check/` | The public API endpoint. |
-| `src/app/(app)/` | Dashboard pages: rules, logs, API keys, settings. |
+| `src/app/(app)/` | Dashboard pages: rules, logs, API keys, team, settings. |
 | `src/db/` | Schema and connection. Every table carries `org_id`. |
 | `integrations/agama/` | Java client for Janssen Agama flows. |
 
 ## Not built yet
 
 - Per-key limits set from the dashboard; today one limit applies to every key.
-- More than one user or organisation through the UI (the schema supports it; `/setup` creates only the first).
+- More than one organisation through the UI (the schema supports it; `/setup` creates only the first).
+- Sending invite and password reset links by email; today they are copied and passed on by hand.
+- A record of who changed what.
 - Request signing (HMAC) as an alternative to bearer keys.
 - Log retention: masked logs are kept indefinitely.

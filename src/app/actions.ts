@@ -14,6 +14,7 @@ import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
 import { overriddenListEntry } from "@/engine/overrides";
 import { disposableMatch } from "@/lib/lookups";
 import { addressFromHeaders, limiters } from "@/lib/rate-limit";
+import { can, deniedMessage, type Permission } from "@/lib/roles";
 
 export interface FormState {
   error?: string;
@@ -23,6 +24,12 @@ export interface FormState {
 }
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+// The signed-in person, plus the refusal to show when their role lacks the permission.
+async function requirePermission(permission: Permission) {
+  const session = await requireUser();
+  return { ...session, denied: can(session.user.role, permission) ? null : deniedMessage(session.user.role) };
+}
 
 export async function setupAction(_prev: FormState, form: FormData): Promise<FormState> {
   if (await hasAnyUser()) return { error: "Setup is already done. Sign in instead." };
@@ -39,9 +46,9 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
   await db.insert(schema.apps).values({ orgId: org.id, name: DEFAULT_APP_NAME });
   const [user] = await db
     .insert(schema.users)
-    .values({ orgId: org.id, email, passwordHash: hashPassword(password) })
+    .values({ orgId: org.id, email, passwordHash: hashPassword(password), role: "owner" })
     .returning();
-  await startSession(user.id);
+  await startSession(user);
   redirect("/rules");
 }
 
@@ -69,7 +76,7 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
     await startPendingTwoFactor(user.id);
     redirect("/login/verify");
   }
-  await startSession(user.id);
+  await startSession(user);
   redirect("/rules");
 }
 
@@ -79,7 +86,8 @@ export async function logoutAction() {
 }
 
 export async function createRuleAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("rules.edit");
+  if (denied) return { error: denied };
   const channel = text(form, "channel");
   const matchType = text(form, "matchType");
   // "preview" is a block rule that reports matches without blocking.
@@ -138,7 +146,8 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
 }
 
 export async function toggleRuleAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("rules.edit");
+  if (denied) return;
   const db = await getDb();
   await db
     .update(schema.rules)
@@ -148,7 +157,8 @@ export async function toggleRuleAction(form: FormData) {
 }
 
 export async function setRulePreviewAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("rules.edit");
+  if (denied) return;
   const db = await getDb();
   await db
     .update(schema.rules)
@@ -160,7 +170,8 @@ export async function setRulePreviewAction(form: FormData) {
 }
 
 export async function deleteRuleAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("rules.edit");
+  if (denied) return;
   const db = await getDb();
   await db
     .delete(schema.rules)
@@ -194,7 +205,8 @@ export interface KeyState {
 }
 
 export async function createKeyAction(_prev: KeyState, form: FormData): Promise<KeyState> {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("keys.manage");
+  if (denied) return { error: denied };
   const name = text(form, "name");
   const env = text(form, "env") === "test" ? "test" : "live";
   if (!name) return { error: "Give the key a name, like the flow that will use it." };
@@ -213,7 +225,8 @@ export async function createKeyAction(_prev: KeyState, form: FormData): Promise<
 }
 
 export async function revokeKeyAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("keys.manage");
+  if (denied) return;
   const db = await getDb();
   await db
     .update(schema.apiKeys)
@@ -225,7 +238,8 @@ export async function revokeKeyAction(form: FormData) {
 }
 
 export async function saveOrgAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("org.edit");
+  if (denied) return { error: denied };
   const name = text(form, "name");
   if (!name) return { error: "Enter your organisation's name." };
   const db = await getDb();
@@ -236,7 +250,8 @@ export async function saveOrgAction(_prev: FormState, form: FormData): Promise<F
 
 // Saves the built-in check modes for the app the dashboard is showing.
 export async function saveChecksAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const { org } = await requireUser();
+  const { org, denied } = await requirePermission("checks.edit");
+  if (denied) return { error: denied };
   const disposable = text(form, "disposable");
   const mx = text(form, "mx");
   const modes = ["off", "preview", "block"];

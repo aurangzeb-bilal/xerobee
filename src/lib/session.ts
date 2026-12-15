@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { signToken, verifyToken } from "./crypto";
+import { sha256, signToken, verifyToken } from "./crypto";
 
 const COOKIE = "xb_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -10,6 +10,9 @@ const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 interface SessionPayload {
   uid: string;
   exp: number;
+  // Fingerprint of the password the session was started with. A session stops
+  // working as soon as the password changes.
+  pv?: string;
   // Absent on a full session. "2fa" marks the short-lived token issued after the
   // password step, which must never be accepted as a session.
   typ?: "2fa";
@@ -18,9 +21,12 @@ interface SessionPayload {
 const PENDING_COOKIE = "xb_2fa";
 const PENDING_MAX_AGE_SECONDS = 5 * 60;
 
-export async function startSession(userId: string) {
+const passwordVersion = (passwordHash: string) => sha256(passwordHash).slice(0, 16);
+
+export async function startSession(user: { id: string; passwordHash: string }) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE_SECONDS;
-  (await cookies()).set(COOKIE, signToken({ uid: userId, exp } satisfies SessionPayload), {
+  const payload: SessionPayload = { uid: user.id, exp, pv: passwordVersion(user.passwordHash) };
+  (await cookies()).set(COOKIE, signToken(payload), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -65,7 +71,8 @@ export async function currentUser() {
     .innerJoin(schema.orgs, eq(schema.orgs.id, schema.users.orgId))
     .where(eq(schema.users.id, payload.uid))
     .limit(1);
-  return row ?? null;
+  if (!row || payload.pv !== passwordVersion(row.user.passwordHash)) return null;
+  return row;
 }
 
 // For pages and actions behind the login. Every query after this is scoped to the returned org.
