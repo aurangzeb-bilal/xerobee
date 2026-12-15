@@ -4,6 +4,8 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { createRuleAction } from "@/app/actions";
 import { LINE_TYPES } from "@/engine/types";
 import { lineTypeLabel } from "@/lib/labels";
+import { CountryPicker } from "./CountryPicker";
+import type { Country } from "@/lib/countries";
 
 const MATCH_OPTIONS = {
   email: [
@@ -23,18 +25,22 @@ const MATCH_OPTIONS = {
   ],
 } as const;
 
-export function RuleForm() {
+export function RuleForm({ countries }: { countries: Country[] }) {
   const [state, formAction, pending] = useActionState(createRuleAction, {});
   const [channel, setChannel] = useState<"email" | "phone" | "ip">("email");
   const [matchType, setMatchType] = useState<string>("domain");
   const valueRef = useRef<HTMLInputElement>(null);
+  // Bumped after each save so the country picker starts empty again.
+  const [saves, setSaves] = useState(0);
 
   const options = MATCH_OPTIONS[channel];
   const current = options.find((o) => o.value === matchType) ?? options[0];
 
   // After a successful save, clear only the value so several similar rules can be added quickly.
   useEffect(() => {
-    if (state.ok && valueRef.current) {
+    if (!state.ok) return;
+    setSaves((n) => n + 1);
+    if (valueRef.current) {
       valueRef.current.value = "";
       valueRef.current.focus();
     }
@@ -78,8 +84,10 @@ export function RuleForm() {
           </select>
         </div>
         <div className="field grow">
-          <label htmlFor="value">Value</label>
-          {current.value === "line_type" ? (
+          <label htmlFor="value">{channel === "phone" && current.value === "country" ? "Countries" : "Value"}</label>
+          {channel === "phone" && current.value === "country" ? (
+            <CountryPicker key={saves} countries={countries} name="value" inputId="value" />
+          ) : current.value === "line_type" ? (
             <select id="value" name="value" defaultValue="voip">
               {LINE_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -105,6 +113,7 @@ export function RuleForm() {
       </div>
       {state.error && <div className="error" role="alert">{state.error}</div>}
       {state.notice && <div className="notice" role="status">{state.notice}</div>}
+      {state.ok && state.added && <div className="success" role="status">{state.added}</div>}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -21,6 +21,8 @@ export interface FormState {
   ok?: boolean;
   // Extra information about a change that succeeded.
   notice?: string;
+  // What was added, when one save can add several things.
+  added?: string;
 }
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
@@ -96,12 +98,53 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
   const action = choice === "allow" ? "allow" : "block";
   const preview = choice === "preview";
 
-  const normalized = normalizeRuleValue(channel, matchType, text(form, "value"));
-  if (!normalized.ok) return { error: normalized.error };
-
   // Rules are added to the app the dashboard is showing.
   const { current: app } = await currentApp(org.id);
   const db = await getDb();
+
+  // Several countries can be picked at once. Each becomes its own rule, so it
+  // can be paused or removed separately and keeps its own hit count.
+  if (channel === "phone" && matchType === "country") {
+    const picked = [...new Set(form.getAll("value").map((v) => String(v).trim()).filter(Boolean))];
+    if (picked.length === 0) return { error: "Pick at least one country." };
+    if (picked.length > 250) return { error: "Pick fewer countries at a time." };
+    const codes: string[] = [];
+    for (const value of picked) {
+      const one = normalizeRuleValue(channel, matchType, value);
+      if (!one.ok) return { error: one.error };
+      codes.push(one.value);
+    }
+    const already = await db
+      .select({ value: schema.rules.value })
+      .from(schema.rules)
+      .where(
+        and(
+          eq(schema.rules.appId, app.id),
+          eq(schema.rules.channel, channel),
+          eq(schema.rules.matchType, matchType),
+          eq(schema.rules.action, action),
+          inArray(schema.rules.value, codes),
+        ),
+      );
+    const have = new Set(already.map((r) => r.value));
+    const fresh = codes.filter((code) => !have.has(code));
+    const skipped = codes.length - fresh.length;
+    if (fresh.length === 0) {
+      return { error: codes.length === 1 ? `That rule already exists in ${app.name}.` : `Those rules already exist in ${app.name}.` };
+    }
+    const note = text(form, "note").slice(0, 200);
+    await db
+      .insert(schema.rules)
+      .values(fresh.map((value) => ({ orgId: org.id, appId: app.id, channel, matchType, value, action, preview, note })));
+    revalidatePath("/rules");
+    const addedText = `Added ${fresh.length} ${fresh.length === 1 ? "rule" : "rules"}.`;
+    const skippedText = skipped === 0 ? "" : ` ${skipped} already existed.`;
+    return { ok: true, added: addedText + skippedText };
+  }
+
+  const normalized = normalizeRuleValue(channel, matchType, text(form, "value"));
+  if (!normalized.ok) return { error: normalized.error };
+
   const [existing] = await db
     .select({ id: schema.rules.id })
     .from(schema.rules)

@@ -446,3 +446,98 @@ pre {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.picker {
+  position: relative;
+}
+
+.pickerbox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-height: 36px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: text;
+}
+
+.pickerbox:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pickerbox input[type="text"] {
+  flex: 1 1 140px;
+  width: auto;
+  height: 28px;
+  padding: 0 4px;
+  border: none;
+  outline: none;
+  background: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 8px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.chip button {
+  height: 22px;
+  width: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.chip button:hover {
+  color: var(--text);
+  background: var(--border);
+}
+
+.pickerlist {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+
+.pickerlist li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pickerlist li.active {
+  background: var(--fill);
+}
+
+.pickerlist.empty {
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--muted);
+}

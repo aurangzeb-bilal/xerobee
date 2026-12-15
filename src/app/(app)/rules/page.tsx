@@ -10,6 +10,7 @@ import { builtInMode } from "@/lib/check";
 import { disposableMatch } from "@/lib/lookups";
 import { currentApp } from "@/lib/app";
 import { can } from "@/lib/roles";
+import { COUNTRIES, countryName } from "@/lib/countries";
 import { overriddenListEntry } from "@/engine/overrides";
 
 const FILTERS = [
@@ -87,7 +88,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
       {canEdit && (
         <div className="card">
           <h2>Add a rule</h2>
-          <RuleForm />
+          <RuleForm countries={COUNTRIES} />
         </div>
       )}
 
@@ -126,7 +127,15 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
                     <td>{CHANNEL_LABELS[rule.channel] ?? rule.channel}</td>
                     <td className="muted">{MATCH_LABELS[rule.matchType] ?? rule.matchType}</td>
                     <td>
-                      {rule.matchType === "line_type" ? lineTypeLabel(rule.value) : <code>{rule.value}</code>}
+                      {rule.matchType === "line_type" ? (
+                        lineTypeLabel(rule.value)
+                      ) : rule.matchType === "country" ? (
+                        <>
+                          {countryName(rule.value)} <code>{rule.value}</code>
+                        </>
+                      ) : (
+                        <code>{rule.value}</code>
+                      )}
                       {overridden.get(rule.id) && (
                         <div className="notice inline">
                           Overrides the built-in list, which blocks {overridden.get(rule.id)}
