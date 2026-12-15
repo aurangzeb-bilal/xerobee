@@ -15,6 +15,7 @@ export const REASON_LABELS: Record<string, string> = {
   disposable_domain: "Disposable email domain",
   no_mail_server: "Domain can't receive mail",
   invalid_number: "Not a valid phone number",
+  velocity_limit: "Over a velocity limit",
 };
 
 // Wording for a block that was only previewed.

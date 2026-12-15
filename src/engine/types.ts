@@ -59,7 +59,8 @@ export interface EmailResult {
     | "rule_blocked"
     | "invalid_syntax"
     | "disposable_domain"
-    | "no_mail_server";
+    | "no_mail_server"
+    | "velocity_limit";
   rule_id: string | null;
   normalized: string | null;
   domain: string | null;
@@ -68,7 +69,7 @@ export interface EmailResult {
 export interface PhoneResult {
   valid: boolean;
   decision: Action;
-  reason: "ok" | "rule_allowed" | "rule_blocked" | "invalid_number";
+  reason: "ok" | "rule_allowed" | "rule_blocked" | "invalid_number" | "velocity_limit";
   rule_id: string | null;
   e164: string | null;
   country: string | null;
