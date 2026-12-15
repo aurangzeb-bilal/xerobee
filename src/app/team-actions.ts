@@ -13,12 +13,12 @@ import { isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
 import { addressFromHeaders, limiters } from "@/lib/rate-limit";
 import { ROLE_LABELS, asRole, assignableRoles, can, canManageMember, deniedMessage, isRole } from "@/lib/roles";
 import { requireUser, startSession } from "@/lib/session";
+import { entitlement, planLimitMessage, writeDenied } from "@/lib/subscription";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
 const INVITE_DAYS = 7;
 const RESET_HOURS = 24;
-const MAX_PEOPLE = 50;
 const MIN_PASSWORD = 10;
 
 function newToken() {
@@ -39,8 +39,10 @@ export interface TeamState {
 }
 
 export async function inviteAction(_prev: LinkState, form: FormData): Promise<LinkState> {
-  const { org, user } = await requireUser();
-  if (!can(user.role, "team.manage")) return { error: deniedMessage(user.role) };
+  const session = await requireUser();
+  const { org, user } = session;
+  const denied = await writeDenied(session, "team.manage");
+  if (denied) return { error: denied };
 
   const email = normalizeEmail(text(form, "email"));
   const role = text(form, "role");
@@ -62,7 +64,8 @@ export async function inviteAction(_prev: LinkState, form: FormData): Promise<Li
 
   const [{ members }] = await db.select({ members: count() }).from(schema.users).where(eq(schema.users.orgId, org.id));
   const [{ invited }] = await db.select({ invited: count() }).from(schema.invites).where(eq(schema.invites.orgId, org.id));
-  if (!pending && members + invited >= MAX_PEOPLE) return { error: `A team can have up to ${MAX_PEOPLE} people.` };
+  const { limits } = await entitlement(org.id);
+  if (!pending && members + invited >= limits.maxMembers) return { error: planLimitMessage("team members, counting open invites", limits.maxMembers) };
 
   const { token, hash } = newToken();
   if (pending) await db.delete(schema.invites).where(eq(schema.invites.id, pending.id));

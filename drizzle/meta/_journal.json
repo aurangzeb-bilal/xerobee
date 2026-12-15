@@ -54,15 +54,22 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1797312960877,
-      "tag": "0007_drop_bearer_keys",
+      "when": 1797326502582,
+      "tag": "0007_add_subscriptions",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1797312961356,
-      "tag": "0008_add_signing_keys",
+      "when": 1797331245736,
+      "tag": "0008_drop_bearer_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797331246219,
+      "tag": "0009_add_signing_keys",
       "breakpoints": true
     }
   ]

@@ -12,6 +12,9 @@ import { disposableCount } from "@/lib/lookups";
 import { ROLE_LABELS, asRole, can } from "@/lib/roles";
 import { PasswordForm } from "@/components/PasswordForm";
 import { changePasswordAction } from "@/app/team-actions";
+import { entitlement, quotaFor } from "@/lib/subscription";
+import { LIMIT_KEYS, LIMIT_LABELS } from "@/engine/subscription";
+import { statusText } from "@/components/StatusBadge";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -32,6 +35,9 @@ export default async function SettingsPage() {
     .groupBy(schema.apiKeys.appId);
   const countFor = (rows: { appId: string; n: number }[], id: string) => rows.find((r) => r.appId === id)?.n ?? 0;
 
+  const plan = await entitlement(org.id);
+  const quota = await quotaFor(org.id, plan.limits);
+
   let recoveryCodesLeft = 0;
   try {
     recoveryCodesLeft = (JSON.parse(user.recoveryCodeHashes ?? "[]") as unknown[]).length;
@@ -45,6 +51,28 @@ export default async function SettingsPage() {
         <div className="muted">
           Signed in as {user.email} ({ROLE_LABELS[asRole(user.role)]})
         </div>
+      </div>
+      <div className="card">
+        <h2>Plan and usage</h2>
+        <p style={{ marginTop: 0 }}>
+          {plan.plan ? `${plan.plan.name} plan.` : "No plan set."} {statusText(plan.state)}.
+        </p>
+        <div className={"meter " + quota.level} role="img" aria-label={`${quota.percent}% of this month's checks used`}>
+          <span style={{ width: `${Math.min(100, quota.percent)}%` }} />
+        </div>
+        <p>
+          {quota.used.toLocaleString("en")} of {quota.allowed.toLocaleString("en")} checks used this month ({quota.percent}%).{" "}
+          <span className="muted">The count starts again on the 1st (UTC). Test-mode keys don't count.</span>
+        </p>
+        <dl className="facts">
+          {LIMIT_KEYS.filter((key) => key !== "monthlyChecks").map((key) => (
+            <div key={key}>
+              <dt>{LIMIT_LABELS[key]}</dt>
+              <dd>{plan.limits[key].toLocaleString("en")}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="muted" style={{ marginBottom: 0 }}>To change your plan or raise a limit, contact us.</p>
       </div>
       <div className="card">
         <h2>Built-in checks for {app.name}</h2>

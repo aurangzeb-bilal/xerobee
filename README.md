@@ -161,11 +161,11 @@ and allows a number of them in any minute, 10 minutes, hour, or 24 hours. A limi
 
 | Limit | Default | Setting |
 |---|---|---|
-| Checks per API key | 300 a minute | `RATE_LIMIT_PER_MINUTE` |
+| Checks per API key | Set by the plan | "Checks per key per minute" on the plan, or an override |
 | Rejected credentials per client address | 20 a minute | `RATE_LIMIT_FAILED_AUTH_PER_MINUTE` |
 | Failed dashboard sign-ins per client address | 10 per 15 minutes | `RATE_LIMIT_FAILED_LOGINS_PER_15_MINUTES` |
 
-Each limit refills evenly, so 300 a minute allows a burst of 300 and then five a second. Every authenticated response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A refused request gets status 429 with the code `rate_limited` and a `Retry-After` header in seconds.
+Each limit refills evenly, so a plan with 300 a minute allows a burst of 300 and then five a second. Every authenticated response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A refused request gets status 429 with the code `rate_limited` and a `Retry-After` header in seconds.
 
 Once an address has used up its failed sign-ins, the dashboard refuses further attempts from it, correct password or not, until the allowance refills (one attempt every 90 seconds at the default). Successful sign-ins don't count.
 
@@ -192,6 +192,44 @@ Every API key belongs to exactly one app, and a check made with that key uses th
 The app menu in the dashboard's top bar chooses which app the Rules, Logs, API keys, and built-in check screens show. Apps are added, renamed, and deleted under Settings. An app can't be deleted while it still has an active key, and deleting it removes its rules and logs.
 
 A new organisation starts with one app called "Default app".
+
+## Plans and subscriptions
+
+Every organisation has a subscription to a plan. A plan is a set of limits:
+
+| Limit | What it caps |
+|---|---|
+| Checks per month | Live checks in a calendar month (UTC). Test-mode keys don't count. |
+| Apps, team members | How many the organisation can have. Open invites count as members. |
+| Rules per app, velocity limits per app | How many each app can hold. |
+| Checks per key per minute | The API rate limit for each key. |
+| Days of logs kept | Older log entries are deleted. |
+
+A subscription is in one of four states:
+
+- **Trial:** everything works until the trial's end date.
+- **Active:** paying. It can have a paid-until date or no end date.
+- **Grace:** for 7 days after a trial or paid period ends, everything still works and the dashboard warns.
+- **Inactive:** after the grace period, or at once when suspended or cancelled. The API answers `402` with the code `subscription_inactive`, and the dashboard is read-only. Nothing is deleted.
+
+The monthly allowance has a margin: checks are served up to 120% of it, with dashboard warnings from 80%. Past 120% the API answers `402` with the code `quota_exceeded` until the next month or until the allowance is raised.
+
+The Java client treats a `402` like any other failure. With `XEROBEE_FAIL_OPEN` on, a client whose subscription or allowance has run out has its signups let through unchecked, so they need to be told before it happens. The dashboard shows a banner in both cases.
+
+Each organisation sees its plan, state, usage, and limits under Settings.
+
+### The back office
+
+Platform staff manage every organisation at `/admin`:
+
+- **Clients:** add a client (this creates the organisation, its first app, its subscription, and a one-time invite link for its owner), and see each one's plan, state, usage, and last check. Filters show trials ending within 7 days and clients needing attention.
+- **A client's page:** change the plan; extend a running trial or start a new one; mark the client as paying, with or without an end date; suspend or cancel; override any single limit, optionally until a date and with a note; create a new owner invite; keep private notes. Staff can see who a client's members are, but not its rules or logs.
+- **Plans:** edit the limits of a plan, which changes them for every client on it, create plans, and archive ones no longer offered.
+- **Activity:** every change made in the back office, with who made it.
+
+Staff are users with `platform_admin` set. The owner created at `/setup` is one; to add another, set the column in the database. The back office only opens for accounts with two-step sign-in on, and anyone else who visits `/admin` gets "not found".
+
+Payments are not collected by Xerobee. You invoice a client yourself and mark them as paying.
 
 ## Team and roles
 
@@ -268,7 +306,6 @@ The app is one container plus a Postgres database.
 | `SESSION_SECRET` | At least 32 characters; signs dashboard sessions. Generate with `openssl rand -hex 32`. |
 | `KEY_ENCRYPTION_SECRET` | At least 32 characters; encrypts API signing secrets and authenticator secrets. If it is lost or changed, every API key must be recreated and two-step sign-in must be reset for every user. |
 | `PORT` | Defaults to 8080 in the container. |
-| `RATE_LIMIT_PER_MINUTE` | Optional. Checks allowed per API key per minute; defaults to 300. |
 | `RATE_LIMIT_FAILED_AUTH_PER_MINUTE` | Optional. Rejected credentials allowed per client address per minute; defaults to 20. |
 | `RATE_LIMIT_FAILED_LOGINS_PER_15_MINUTES` | Optional. Failed dashboard sign-ins allowed per client address per 15 minutes; defaults to 10. |
 
@@ -298,10 +335,12 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 
 ## Not built yet
 
-- Per-key limits set from the dashboard; today one limit applies to every key.
+- Taking payments. Subscriptions are marked as paying by hand.
+- Public sign-up. Clients are added in the back office.
+- Emails for trial reminders; today the warnings are dashboard banners only.
+- Managing platform staff from the back office; today it is a database change.
+- Deleting a client. Suspending or cancelling keeps all of its data.
 - IP country, VPN, proxy, and data-centre detection; today IP rules match addresses and ranges only.
-- More than one organisation through the UI (the schema supports it; `/setup` creates only the first).
 - Sending invite and password reset links by email; today they are copied and passed on by hand.
-- A record of who changed what.
+- A record of who changed what inside an organisation (the back office has one).
 - Single-use nonces, which would block replays inside the five-minute window.
-- Log retention: masked logs are kept indefinitely.

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { sha256, signToken, verifyToken } from "./crypto";
@@ -86,4 +86,13 @@ export async function hasAnyUser(): Promise<boolean> {
   const db = await getDb();
   const rows = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
   return rows.length > 0;
+}
+
+// For the back office. Anyone who is not platform staff gets "not found", so the
+// area's existence isn't advertised. Staff must have two-step sign-in on before
+// they can use it; ready is false until they do.
+export async function requirePlatformAdmin() {
+  const session = await requireUser();
+  if (!session.user.platformAdmin) notFound();
+  return { ...session, ready: !!session.user.totpEnabledAt };
 }

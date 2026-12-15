@@ -12,7 +12,7 @@ import { ROLE_LABELS, type Role } from "@/lib/roles";
 
 // A one-time link, shown once. The address is completed in the browser so it
 // matches wherever the dashboard is being served from.
-function LinkBox({ path, children }: { path: string; children: React.ReactNode }) {
+export function LinkBox({ path, children }: { path: string; children: React.ReactNode }) {
   const [url, setUrl] = useState(path);
   const [copied, setCopied] = useState(false);
   useEffect(() => {

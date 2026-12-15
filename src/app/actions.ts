@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -14,7 +14,8 @@ import { DOMAIN_RE, isEmailSyntaxValid, normalizeEmail } from "@/engine/email";
 import { overriddenListEntry } from "@/engine/overrides";
 import { disposableMatch } from "@/lib/lookups";
 import { addressFromHeaders, limiters } from "@/lib/rate-limit";
-import { can, deniedMessage, type Permission } from "@/lib/roles";
+import type { Permission } from "@/lib/roles";
+import { entitlement, planLimitMessage, writeDenied } from "@/lib/subscription";
 
 export interface FormState {
   error?: string;
@@ -30,7 +31,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim
 // The signed-in person, plus the refusal to show when their role lacks the permission.
 async function requirePermission(permission: Permission) {
   const session = await requireUser();
-  return { ...session, denied: can(session.user.role, permission) ? null : deniedMessage(session.user.role) };
+  return { ...session, denied: await writeDenied(session, permission) };
 }
 
 export async function setupAction(_prev: FormState, form: FormData): Promise<FormState> {
@@ -46,9 +47,13 @@ export async function setupAction(_prev: FormState, form: FormData): Promise<For
   const db = await getDb();
   const [org] = await db.insert(schema.orgs).values({ name: orgName.slice(0, 80) }).returning();
   await db.insert(schema.apps).values({ orgId: org.id, name: DEFAULT_APP_NAME });
+  // The first organisation runs the platform: its subscription has no end date
+  // and its owner gets the back office.
+  const [largest] = await db.select().from(schema.plans).orderBy(desc(schema.plans.monthlyChecks)).limit(1);
+  if (largest) await db.insert(schema.subscriptions).values({ orgId: org.id, planId: largest.id, status: "active" });
   const [user] = await db
     .insert(schema.users)
-    .values({ orgId: org.id, email, passwordHash: hashPassword(password), role: "owner" })
+    .values({ orgId: org.id, email, passwordHash: hashPassword(password), role: "owner", platformAdmin: true })
     .returning();
   await startSession(user);
   redirect("/rules");
@@ -102,6 +107,10 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
   const { current: app } = await currentApp(org.id);
   const db = await getDb();
 
+  const { limits } = await entitlement(org.id);
+  const maxRules = limits.maxRules;
+  const [{ ruleCount }] = await db.select({ ruleCount: count() }).from(schema.rules).where(eq(schema.rules.appId, app.id));
+
   // Several countries can be picked at once. Each becomes its own rule, so it
   // can be paused or removed separately and keeps its own hit count.
   if (channel === "phone" && matchType === "country") {
@@ -128,6 +137,7 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
       );
     const have = new Set(already.map((r) => r.value));
     const fresh = codes.filter((code) => !have.has(code));
+    if (fresh.length > 0 && ruleCount + fresh.length > maxRules) return { error: planLimitMessage("rules in an app", maxRules) };
     const skipped = codes.length - fresh.length;
     if (fresh.length === 0) {
       return { error: codes.length === 1 ? `That rule already exists in ${app.name}.` : `Those rules already exist in ${app.name}.` };
@@ -159,6 +169,7 @@ export async function createRuleAction(_prev: FormState, form: FormData): Promis
     )
     .limit(1);
   if (existing) return { error: `That rule already exists in ${app.name}.` };
+  if (ruleCount >= maxRules) return { error: planLimitMessage("rules in an app", maxRules) };
 
   await db.insert(schema.rules).values({
     orgId: org.id,
