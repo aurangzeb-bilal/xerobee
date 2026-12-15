@@ -5,6 +5,8 @@ import { checkEmailWithPreview, checkPhoneWithPreview } from "@/engine/preview";
 import { maskEmail, maskPhone } from "@/engine/mask";
 import type { CheckMode, EmailResult, PhoneResult, WouldBlock } from "@/engine/types";
 import { isDisposable, resolveMx } from "./lookups";
+import { enabledLimits, evaluateLimits } from "./velocity";
+import type { LimitOutcome } from "@/engine/velocity";
 
 export interface CheckInput {
   email?: string;
@@ -16,8 +18,29 @@ export interface CheckOutput {
   decision: "allow" | "block";
   // True when the check was allowed but something in preview would have blocked it.
   would_block: boolean;
-  email?: EmailResult & { would_block: WouldBlock | null };
-  phone?: PhoneResult & { would_block: WouldBlock | null };
+  email?: EmailResult & Limited;
+  phone?: PhoneResult & Limited;
+}
+
+interface Limited {
+  would_block: WouldBlock | null;
+  // The velocity limit the value went over, when that is why it was blocked or flagged.
+  limit_id?: string;
+}
+
+// Applies the outcome of the velocity limits to a value that passed everything else.
+function withLimits<T extends { decision: "allow" | "block"; reason: string; rule_id: string | null } & Limited>(
+  result: T,
+  outcome: LimitOutcome,
+): T {
+  if (result.decision !== "allow") return result;
+  if (outcome.blockedBy) {
+    return { ...result, decision: "block", reason: "velocity_limit", rule_id: null, would_block: null, limit_id: outcome.blockedBy.id };
+  }
+  if (outcome.previewBy && !result.would_block) {
+    return { ...result, would_block: { reason: "velocity_limit", rule_id: null }, limit_id: outcome.previewBy.id };
+  }
+  return result;
 }
 
 interface RunOptions {
@@ -39,7 +62,9 @@ export async function runCheck(app: App, input: CheckInput, options: RunOptions)
     .from(schema.rules)
     .where(and(eq(schema.rules.appId, app.id), eq(schema.rules.enabled, true)));
 
-  const email = input.email
+  const limits = await enabledLimits(app.id);
+
+  let email = input.email
     ? await checkEmailWithPreview(input.email, rules, {
         disposable: builtInMode(app.blockDisposable, app.previewDisposable),
         mx: builtInMode(app.checkMx, app.previewMx),
@@ -47,7 +72,16 @@ export async function runCheck(app: App, input: CheckInput, options: RunOptions)
         resolveMx,
       })
     : undefined;
-  const phone = input.phone ? checkPhoneWithPreview(input.phone, rules) : undefined;
+  let phone = input.phone ? checkPhoneWithPreview(input.phone, rules) : undefined;
+
+  // Velocity limits come last. A value an allow rule lets through is trusted and
+  // is neither counted nor limited.
+  if (email && email.reason !== "rule_allowed") {
+    email = withLimits(email, await evaluateLimits(limits, "email", { email }, options.record));
+  }
+  if (phone && phone.reason !== "rule_allowed") {
+    phone = withLimits(phone, await evaluateLimits(limits, "phone", { phone }, options.record));
+  }
 
   const decision = email?.decision === "block" || phone?.decision === "block" ? "block" : "allow";
   const wouldBlock = decision === "allow" && !!(email?.would_block || phone?.would_block);

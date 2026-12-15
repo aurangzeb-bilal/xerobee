@@ -74,6 +74,7 @@ The top-level `decision` is `block` if either field is blocked. The same outcome
 | `disposable_domain` | On the built-in throwaway-provider list |
 | `no_mail_server` | The domain has no mail or address records |
 | `invalid_number` | Not a valid phone number |
+| `velocity_limit` | Too many checks shared this number, prefix, country, address, or domain in a short time |
 
 ### Preview mode
 
@@ -88,6 +89,26 @@ A rule in preview never overrides an enforced rule, even when it is more specifi
 The dashboard points out these conflicts. A rule that lets through a domain the built-in list would block (an allow rule, or a block rule in preview) is marked "Overrides the built-in list" on the Rules page, the same note appears when you add such a rule, and the test box says when an address was allowed only because one of your rules took priority. The logs mark these checks as "Would block". The `X-Xerobee-Would-Block` response header carries the same flag.
 
 Errors use `{"error": {"code", "message"}}` with status 400 (bad request), 401 (missing, wrong, or revoked key), or 429 (rate limited).
+
+### Velocity limits
+
+A velocity limit stops a burst of checks that have something in common. Its main use is SMS pumping, where a bot requests codes for many numbers in one range: Xerobee is asked before the flow sends anything, so each blocked check is a message not paid for.
+
+Each app has its own limits, set on the Limits page. A limit counts one of:
+
+- phone numbers with a given prefix, such as `+923`
+- phone numbers in a given country, or in each country separately
+- checks of the same phone number
+- email addresses on a given domain, or on each domain separately
+- checks of the same email address
+
+and allows a number of them in any minute, 10 minutes, hour, or 24 hours. A limit of 20 lets 20 through in the window and blocks the next, with reason `velocity_limit` and a `limit_id` on the email or phone result.
+
+- Blocked checks still count, so a burst that keeps coming stays blocked until it slows down.
+- A limit can run in preview, where it reports `would_block` and counts how often it would have tripped without blocking.
+- A value let through by an allow rule is neither counted nor limited.
+- Test-mode keys and the dashboard test box are checked against the current counts but don't add to them.
+- Counts are stored as keyed hashes, never the raw number or address, and are deleted after 24 hours.
 
 ### Rate limits
 
@@ -215,7 +236,7 @@ Migrations in `drizzle/` are applied automatically at startup. After changing `s
 | `src/engine/` | The rule engine: pure functions, no database or network. Tested in `engine.test.ts`. |
 | `src/lib/` | Database-backed check runner, DNS and disposable-domain lookups, sessions, key hashing. |
 | `src/app/v1/check/` | The public API endpoint. |
-| `src/app/(app)/` | Dashboard pages: rules, logs, API keys, team, settings. |
+| `src/app/(app)/` | Dashboard pages: rules, limits, logs, API keys, team, settings. |
 | `src/db/` | Schema and connection. Every table carries `org_id`. |
 | `integrations/agama/` | Java client for Janssen Agama flows. |
 

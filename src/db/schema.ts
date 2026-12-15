@@ -119,6 +119,46 @@ export const rules = pgTable(
   (t) => [index("rules_org_idx").on(t.orgId), index("rules_app_idx").on(t.appId)],
 );
 
+// A velocity limit: at most maxCount checks that share the same number, prefix,
+// country, address, or domain within windowSeconds. See src/engine/velocity.ts.
+export const velocityLimits = pgTable(
+  "velocity_limits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "cascade" }),
+    // "phone_number" | "phone_prefix" | "phone_country" | "email_address" | "email_domain"
+    scope: text("scope").notNull(),
+    // The prefix, country, or domain the limit is for. Empty means each one is counted separately.
+    value: text("value").notNull().default(""),
+    maxCount: integer("max_count").notNull(),
+    windowSeconds: integer("window_seconds").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    // A limit in preview is reported and counted but does not block.
+    preview: boolean("preview").notNull().default(false),
+    // How many checks went over the limit.
+    hits: integer("hits").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("velocity_limits_app_idx").on(t.appId)],
+);
+
+// One row per check counted towards a limit. Rows are deleted once they are
+// older than the longest window. The key is a keyed hash, never the raw value.
+export const velocityEvents = pgTable(
+  "velocity_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    limitId: uuid("limit_id").notNull().references(() => velocityLimits.id, { onDelete: "cascade" }),
+    keyHash: text("key_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("velocity_events_lookup_idx").on(t.limitId, t.keyHash, t.createdAt),
+    index("velocity_events_created_idx").on(t.createdAt),
+  ],
+);
+
 export const checkLogs = pgTable(
   "check_logs",
   {
@@ -150,4 +190,5 @@ export type Invite = typeof invites.$inferSelect;
 export type App = typeof apps.$inferSelect;
 export type Rule = typeof rules.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
+export type VelocityLimit = typeof velocityLimits.$inferSelect;
 export type CheckLog = typeof checkLogs.$inferSelect;

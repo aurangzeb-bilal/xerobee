@@ -103,3 +103,10 @@ export function verifyToken<T>(token: string | undefined): T | null {
     return null;
   }
 }
+
+// A keyed hash for values that must be compared but never read back, such as
+// the phone numbers counted by velocity limits. Without the key the hash of a
+// phone number could be reversed by trying every number.
+export function keyedHash(value: string): string {
+  return crypto.createHmac("sha256", appSecret("KEY_ENCRYPTION_SECRET")).update(value).digest("hex");
+}
